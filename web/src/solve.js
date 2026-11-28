@@ -25,6 +25,16 @@ function getNJ(){
 const CASFN={ln:'log',log:'log10'};
 const CASNAMES=['asinh','acosh','atanh','asin','acos','atan','sinh','cosh','tanh','sin','cos','tan','sec','csc','cot','sqrt','nroot','logb','log','ln','abs'].sort((a,b)=>b.length-a.length);
 class SolveError extends Error{}
+/* rewrite log10(u) as (log(u)/log(10)) for the algebra library's integrate(), which has no rule for log10 */
+function forInt(str){
+  let out='', i=0;
+  while(i<str.length){
+    if(str.startsWith('log10(',i)){ let d=1, j=i+6; for(;j<str.length&&d;j++){ if(str[j]==='(') d++; else if(str[j]===')') d--; }
+      out+='(log('+forInt(str.slice(i+6,j-1))+')/log(10))'; i=j; continue; }
+    out+=str[i++];
+  }
+  return out;
+}
 function casStr(row){
   const s=ser(row); if(!s) throw new SolveError('Enter an expression first.');
   if(/(int|diff|sum|prod|lim|mat|r)\(/.test(s.replace(/sqrt\(|nroot\(/g,'')) || /[°′″∠<>≤≥≠#]|mod/.test(s)) throw new SolveError('This calculator takes plain expressions: numbers, letters, powers, roots, fractions and the standard functions.');
@@ -123,13 +133,18 @@ function evalAst(a,env){
     case 'div': return evalAst(a.a,env)/evalAst(a.b,env);
     case 'pow': return pw(evalAst(a.a,env),evalAst(a.b,env));
     case 'fact': return fact(evalAst(a.a,env));
-    case 'fn': { const f=MF[a.n]; return f&&a.a.length===1?f(evalAst(a.a[0],env)):NaN; }
+    case 'fn': {
+      if(a.a.length===2&&a.n==='nroot') return nrootR(evalAst(a.a[0],env),evalAst(a.a[1],env));
+      if(a.a.length===2&&a.n==='logb') return Math.log(evalAst(a.a[1],env))/Math.log(evalAst(a.a[0],env));
+      const f=MF[a.n]; return f&&a.a.length===1?f(evalAst(a.a[0],env)):NaN; }
   }
   return NaN;
 }
+/* the test points reach far enough out to land inside domains such as √(x − 10) or ln(x − 500) */
+const SAME_AT=[0.37,1.21,2.6,-0.83,7.3,-5.9,13.7,-17.2,41.3,112.5,-260.1,1033.7,9871.3,-23456.7];
 function sameFn(a,b,v){
   let seen=0;
-  for(const x of [0.37,1.21,2.6,-0.83]){ const p=evalAst(a,{[v]:x}), q=evalAst(b,{[v]:x}); if(!Number.isFinite(p)||!Number.isFinite(q)) continue; seen++; if(Math.abs(p-q)>1e-6*(1+Math.abs(p))) return false; }
+  for(const x of SAME_AT){ const p=evalAst(a,{[v]:x}), q=evalAst(b,{[v]:x}); if(!Number.isFinite(p)||!Number.isFinite(q)) continue; seen++; if(Math.abs(p-q)>1e-6*(1+Math.abs(p))) return false; }
   return seen>0;
 }
 
@@ -162,6 +177,8 @@ function sg(a){
     case 'fn': {
       const args=a.a.map(P);
       if(a.n==='sqrt'&&args.length===1) return {neg:false,row:[{t:'sqrt',a:args[0]}]};
+      if(a.n==='nroot'&&args.length===2) return {neg:false,row:[{t:'root',n:args[0],a:args[1]}]};
+      if(a.n==='logb'&&args.length===2) return {neg:false,row:[{t:'logb',b:args[0],a:args[1]}]};
       if(a.n==='abs'&&args.length===1) return {neg:false,row:[{t:'abs',a:args[0]}]};
       if(a.n==='exp'&&args.length===1) return {neg:false,row:[C('e'),{t:'pow',a:args[0]}]};
       const nm={log:'ln',log10:'log'}[a.n]||a.n, row=[C(nm+'(')];
@@ -223,9 +240,16 @@ const DT={
   abs:u=>A.div(u,A.fn('abs',u))
 };
 const FNAME={log:'ln',log10:'log',exp:'eˣ',sqrt:'√',asin:'sin⁻¹',acos:'cos⁻¹',atan:'tan⁻¹',abs:'|u|'};
+/* Each call reserves its step's place before working on the inside, so the steps read outside-in:
+   for √(x − 10) the chain rule for √ comes first, then the derivative of x − 10. Unused places are removed. */
 function D(a,v,st){
+  const at=st.length; st.push(null);
+  try{ return D0(a,v,st,at); }
+  finally{ for(let i=st.length-1;i>=at;i--) if(st[i]===null) st.splice(i,1); }
+}
+function D0(a,v,st,at){
   if(free(a,v)) return A.num(0);
-  const log=(label,r)=>{ const key=astStr(a); if(!st.some(s=>s.key===key)) st.push({key,label,row:[{t:'frac',a:[C('d')],b:[C('d'),C(v)]},...paren(P(a)),C('='),...P(r)]}); return r; };
+  const log=(label,r)=>{ const key=astStr(a); if(!st.some(s=>s&&s.key===key)) st[at]={key,label,row:[{t:'frac',a:[C('d')],b:[C('d'),C(v)]},...paren(P(a)),C('='),...P(r)]}; return r; };
   switch(a.k){
     case 'sym': return A.num(1);
     case 'neg': return A.neg(D(a.a,v,st));
@@ -255,6 +279,7 @@ function D(a,v,st){
       return log('Logarithmic differentiation: (uᵛ)′ = uᵛ·(v′·ln u + v·u′/u)',A.mul(a,A.add(A.mul(dn,A.fn('log',u)),A.div(A.mul(n,du),u))));
     }
     case 'fn': {
+      if(a.n==='nroot'&&a.a.length===2&&free(a.a[0],v)) return D0(A.pow(a.a[1],A.div(A.num(1),a.a[0])),v,st,at);
       const f=DT[a.n]; if(!f||a.a.length!==1) throw new Error('nosteps');
       const u=a.a[0], inner=u.k!=='sym', du=inner?D(u,v,st):null, nm=FNAME[a.n]||a.n;
       return log('Derivative of '+nm+(inner?', then the chain rule: multiply by the derivative of the inside':''),du?A.mul(f(u),du):f(u));
@@ -268,6 +293,7 @@ function intRule(core,v){
   if(free(core,v)) return 'Integral of a constant: ∫c dx = c·x';
   const lin=u=>{ if(u.k==='sym') return ''; try{ const d=D(u,v,[]); return free(d,v)?', with the substitution u = (the linear inside)':null; }catch(e){ return null; } };
   if(core.k==='sym') return 'Power rule: ∫xⁿ dx = xⁿ⁺¹/(n+1)';
+  if(core.k==='fn'&&core.n==='nroot'&&core.a.length===2&&free(core.a[0],v)) core=A.pow(core.a[1],A.div(A.num(1),core.a[0]));
   if(core.k==='pow'&&free(core.b,v)){
     const r=rat(core.b), l=lin(core.a);
     if(l!==null) return (r&&r.p===-r.q?'Reciprocal rule: ∫1/x dx = ln|x|':'Power rule: ∫xⁿ dx = xⁿ⁺¹/(n+1)')+l;
@@ -377,14 +403,14 @@ const GEO={
       else { a=h/Math.cos(rad(t/2)); b=2*a*Math.sin(rad(t/2)); st.push('a = h / cos(apex/2) = '+g8(a),'b = 2·a·sin(apex/2) = '+g8(b)); }
       if(t===undefined){ t=2*deg(Math.asin(b/(2*a))); st.push('Apex angle = 2·sin⁻¹(b / 2a) = '+g8(t)+'°'); }
       st.push('Base angles = (180° − apex) / 2 = '+g8((180-t)/2)+'°','Area = ½·b·h = '+g8(b*h/2),'Perimeter = 2a + b = '+g8(2*a+b));
-      return {out:[['Equal side a',a],['Base b',b],['Height h',h],['Apex angle',t,'°'],['Base angles',(180-t)/2,'°'],['Area',b*h/2],['Perimeter',2*a+b]],steps:st,tri:[a,a,b]}; }},
+      return {out:[['Equal side a',a],['Base b',b],['Height h',h],['Apex angle',t,'°'],['Base angles',(180-t)/2,'°'],['Area',b*h/2],['Perimeter',2*a+b]],steps:st,tri:[a,a,b],triNames:['a','a','b']}; }},
   circle:{name:'Circle',hint:'Enter any one value.',fields:[['r','Radius r'],['d','Diameter d'],['C','Circumference C'],['A','Area A']],need:1,
     run(v){ const st=[]; let r=v.r;
       if(v.d!==undefined){ r=v.d/2; st.push('r = d / 2 = '+g8(r)); } else if(v.C!==undefined){ r=v.C/(2*Math.PI); st.push('r = C / (2π) = '+g8(r)); } else if(v.A!==undefined){ r=Math.sqrt(v.A/Math.PI); st.push('r = √(A / π) = '+g8(r)); }
       st.push('d = 2r = '+g8(2*r),'C = 2πr = '+g8(2*Math.PI*r),'A = πr² = π·'+g8(r)+'² = '+g8(Math.PI*r*r));
       return {out:[['Radius',r],['Diameter',2*r],['Circumference',2*Math.PI*r],['Area',Math.PI*r*r]],steps:st}; }},
   sector:{name:'Sector and arc',hint:'Enter the radius and the central angle.',fields:[['r','Radius r'],['t','Angle θ (°)']],need:2,
-    run(v){ const {r,t}=v, th=rad(t), arc=r*th, ar=r*r*th/2, ch=2*r*Math.sin(th/2), seg=r*r*(th-Math.sin(th))/2;
+    run(v){ if(v.t>360) throw new SolveError('The angle of a sector is at most 360°.'); const {r,t}=v, th=rad(t), arc=r*th, ar=r*r*th/2, ch=2*r*Math.sin(th/2), seg=r*r*(th-Math.sin(th))/2;
       return {out:[['Arc length',arc],['Sector area',ar],['Chord length',ch],['Segment area',seg]],steps:['θ in radians = θ°·π/180 = '+g8(th),'Arc length = r·θ = '+g8(arc),'Sector area = ½·r²·θ = '+g8(ar),'Chord = 2·r·sin(θ/2) = '+g8(ch),'Segment area = ½·r²·(θ − sin θ) = '+g8(seg)]}; }},
   rect:{name:'Rectangle',hint:'Enter the width and height.',fields:[['w','Width'],['h','Height']],need:2,
     run(v){ const {w,h}=v; return {out:[['Area',w*h],['Perimeter',2*(w+h)],['Diagonal',Math.hypot(w,h)]],steps:['Area = w·h = '+g8(w*h),'Perimeter = 2(w + h) = '+g8(2*(w+h)),'Diagonal = √(w² + h²) = '+g8(Math.hypot(w,h))]}; }},
@@ -464,7 +490,7 @@ const runInteg=guard('integ',()=>{
   needLib(); const st=SV.i, v=st.v; PV=v; const expr=casStr(st.row), ast=parseCAS(expr), input=P(ast);
   const hasB=st.lo.length||st.hi.length; if(hasB&&!(st.lo.length&&st.hi.length)) throw new SolveError('Fill in both limits, or leave both empty for an indefinite integral.');
   const g=x=>evalAst(ast,{[v]:x});
-  let F=null; try{ const r=NJ('integrate('+expr+','+v+')').toString(); if(!/integrate|defint/.test(r)) F=r; }catch(e){}
+  let F=null; try{ const r=NJ('integrate('+forInt(expr)+','+v+')').toString(); if(!/integrate|defint/.test(r)) F=r; }catch(e){}
   const blocks=[], steps=[]; let note='';
   /* a sum is bracketed, so ∫(3x + sin(x)) dx isn't read as 3x + ∫sin(x) dx */
   const intHead=(lo,hi)=>[{t:'int',lo:lo||[],hi:hi||[],a:ast.k==='add'?paren(input):input,indef:!lo&&!hi,dv:v}];
@@ -473,7 +499,7 @@ const runInteg=guard('integ',()=>{
     const terms=ast.k==='add'?ast.a:[ast];
     if(terms.length>1) steps.push({label:'Sum rule: integrate each term separately',row:input});
     terms.forEach(t=>{
-      const {neg,cs,core}=splitConst(t,v); let r; try{ r=NJ('integrate('+astStr(t)+','+v+')').toString(); }catch(e){ return; } if(/integrate/.test(r)) return;
+      const {neg,cs,core}=splitConst(t,v); let r; try{ r=NJ('integrate('+forInt(astStr(t))+','+v+')').toString(); }catch(e){ return; } if(/integrate/.test(r)) return;
       steps.push({label:(cs.length||neg?'Constant multiple rule, then ':'')+intRule(core,v),row:eqRow([{t:'int',lo:[],hi:[],a:P(t),indef:true,dv:v}],casRow(r))});
     });
     steps.push({label:'Combine and add the constant of integration',row:[...out,C('+'),C('C')]});
@@ -536,6 +562,12 @@ function runAlg(op){ return guard('alg',()=>{
     }
   }
   const pa=parseCAS(p), numericOnly=onlyNum(pa,v);
+  if(parts.length===2&&numericOnly){
+    let zero=false; try{ zero=NJ('expand('+p+')').toString()==='0'; }catch(e){}
+    if(!zero){ const xs=[-7.3,-2.1,-0.37,0.41,1.27,2.3,5.9,13.1], ys=xs.map(x=>evalAst(pa,{[v]:x})).filter(Number.isFinite);
+      zero=ys.length>=5&&ys.every(y=>Math.abs(y)<1e-12); }
+    if(zero) return {blocks:[{title:'Solution',row:[C('every '+v+' is a solution')]}],steps:[{label:'Move everything to one side and simplify',row:eqRow([C('0')],[C('0')])}],note:'Both sides are equal for every value of '+v+', so the equation is an identity.'};
+  }
   let res=null;
   if(cf&&numericOnly) res=polySolve(cf.ex,v);
   else if(numericOnly) res=funcSolve(pa,v);
@@ -721,18 +753,19 @@ function runMat(op){ return guard('mat',()=>{
 }); }
 
 /* geometry */
-function triSvg(s){
+function triSvg(s,nm){
+  nm=nm||['a','b','c'];
   const [a,b,c]=s, x=(b*b+c*c-a*a)/(2*c), y=Math.sqrt(Math.max(0,b*b-x*x)), w=Math.max(c,x)-Math.min(0,x), sc=Math.min(260/w,150/(y||1)), ox=20-Math.min(0,x)*sc, oy=20+y*sc;
   const pt=(px,py)=>(ox+px*sc).toFixed(1)+','+(oy-py*sc).toFixed(1);
   return '<svg viewBox="0 0 '+(w*sc+40).toFixed(0)+' '+(y*sc+44).toFixed(0)+'" width="'+(w*sc+40).toFixed(0)+'" role="img" aria-label="Triangle drawn to scale"><polygon points="'+pt(0,0)+' '+pt(c,0)+' '+pt(x,y)+'" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>'
-    +'<text x="'+(ox+c*sc/2)+'" y="'+(oy+16)+'" text-anchor="middle">c = '+g8(c)+'</text><text x="'+(ox+(x+c)/2*sc+8)+'" y="'+(oy-y*sc/2)+'">a = '+g8(a)+'</text><text x="'+(ox+x/2*sc-8)+'" y="'+(oy-y*sc/2)+'" text-anchor="end">b = '+g8(b)+'</text></svg>';
+    +'<text x="'+(ox+c*sc/2)+'" y="'+(oy+16)+'" text-anchor="middle">'+nm[2]+' = '+g8(c)+'</text><text x="'+(ox+(x+c)/2*sc+8)+'" y="'+(oy-y*sc/2)+'">'+nm[0]+' = '+g8(a)+'</text><text x="'+(ox+x/2*sc-8)+'" y="'+(oy-y*sc/2)+'" text-anchor="end">'+nm[1]+' = '+g8(b)+'</text></svg>';
 }
 const runGeo=guard('geo',()=>{
   const def=GEO[SV.g.shape], raw=SV.g.vals[SV.g.shape]||{}, v={}; let n=0;
   for(const [k,label] of def.fields){ const t=String(raw[k]||'').trim(); if(!t) continue; const x=parseFloat(t.replace('−','-')); if(!Number.isFinite(x)||x<=0) throw new SolveError(label+' must be a positive number.'); v[k]=x; n++; }
   if(n!==def.need) throw new SolveError(def.hint+(n>def.need?' Clear the extra value'+(n-def.need>1?'s':'')+'.':''));
   const r=def.run(v);
-  return {blocks:[{title:'Results',table:r.out,svg:r.tri?triSvg(r.tri):null}],steps:r.steps.map(s=>({label:s}))};
+  return {blocks:[{title:'Results',table:r.out,svg:r.tri?triSvg(r.tri,r.triNames):null}],steps:r.steps.map(s=>({label:s}))};
 });
 
 /* layout */

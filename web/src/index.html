@@ -457,14 +457,18 @@ const cmul=(a,b)=>cx(RE(a)*RE(b)-IM(a)*IM(b),RE(a)*IM(b)+IM(a)*RE(b));
 const cdiv=(a,b)=>{ const d=RE(b)*RE(b)+IM(b)*IM(b); return cx((RE(a)*RE(b)+IM(a)*IM(b))/d,(IM(a)*RE(b)-RE(a)*IM(b))/d); };
 const cadd=(a,b,s=1)=>cx(RE(a)+s*RE(b),IM(a)+s*IM(b));
 const cabs=a=>Math.hypot(RE(a),IM(a)), carg=a=>Math.atan2(IM(a),RE(a));
-const cexp=a=>{ const e=Math.exp(RE(a)); return cx(e*Math.cos(IM(a)),e*Math.sin(IM(a))); };
+/* sin and cos of a large or π-multiple argument carry a rounding error of about 2·10⁻¹⁶ × the argument, so e^(iπ)
+   comes out as −1 + 1.2·10⁻¹⁶i. A part smaller than that error, tr or ti, is rounding noise: show it as an exact 0. */
+const cxt=(re,im,tr,ti)=>cx(Math.abs(re)<tr?0:re,Math.abs(im)<ti?0:im);
+const TRIG_ERR=4e-16;
+const cexp=a=>{ const e=Math.exp(RE(a)), y=IM(a), t=TRIG_ERR*Math.abs(y)*e; return cxt(e*Math.cos(y),e*Math.sin(y),t,t); };
 const cln=a=>cx(Math.log(cabs(a)),carg(a));
 const cpow=(a,b)=>cabs(a)===0?(RE(b)>0?0:NaN):cexp(cmul(b,cln(a)));
 const csqrt=a=>{ const r=cabs(a), re=Math.sqrt((r+RE(a))/2), im=Math.sqrt((r-RE(a))/2); return cx(re,IM(a)<0?-im:im); };
-const csin=a=>cx(Math.sin(RE(a))*Math.cosh(IM(a)),Math.cos(RE(a))*Math.sinh(IM(a)));
-const ccos=a=>cx(Math.cos(RE(a))*Math.cosh(IM(a)),-Math.sin(RE(a))*Math.sinh(IM(a)));
-const csinh=a=>cx(Math.sinh(RE(a))*Math.cos(IM(a)),Math.cosh(RE(a))*Math.sin(IM(a)));
-const ccosh=a=>cx(Math.cosh(RE(a))*Math.cos(IM(a)),Math.sinh(RE(a))*Math.sin(IM(a)));
+const csin=a=>{ const x=RE(a), y=IM(a), t=TRIG_ERR*Math.abs(x); return cxt(Math.sin(x)*Math.cosh(y),Math.cos(x)*Math.sinh(y),t*Math.cosh(y),t*Math.abs(Math.sinh(y))); };
+const ccos=a=>{ const x=RE(a), y=IM(a), t=TRIG_ERR*Math.abs(x); return cxt(Math.cos(x)*Math.cosh(y),-Math.sin(x)*Math.sinh(y),t*Math.cosh(y),t*Math.abs(Math.sinh(y))); };
+const csinh=a=>{ const x=RE(a), y=IM(a), t=TRIG_ERR*Math.abs(y); return cxt(Math.sinh(x)*Math.cos(y),Math.cosh(x)*Math.sin(y),t*Math.abs(Math.sinh(x)),t*Math.cosh(x)); };
+const ccosh=a=>{ const x=RE(a), y=IM(a), t=TRIG_ERR*Math.abs(y); return cxt(Math.cosh(x)*Math.cos(y),Math.sinh(x)*Math.sin(y),t*Math.cosh(x),t*Math.abs(Math.sinh(x))); };
 const I={re:0,im:1};
 const casin=z=>cmul({re:0,im:-1},cln(cadd(cmul(I,z),csqrt(cadd(1,cmul(z,z),-1)))));
 const cacos=z=>cadd(Math.PI/2,casin(z),-1);
@@ -562,8 +566,9 @@ function powv(a,b){
   if(isN(a)&&isN(b)){ const r=pw(a,b); return (Number.isNaN(r)&&CMODE&&!Number.isNaN(a)&&!Number.isNaN(b))?cpow(a,b):r; }
   if(isM(a)){
     if(!isN(b)||!Number.isInteger(b)||a.m.length!==a.m[0].length) throw dimErr();
+    /* halve with Math.floor, not >>, which wraps exponents of 2³¹ and above to negative numbers and never reaches 0 */
     let base=b<0?minv(a):a, n=Math.abs(b), r=ident(a.m.length);
-    while(n){ if(n&1) r=mul(r,base); base=mul(base,base); n>>=1; }
+    while(n>0){ if(n%2===1) r=mul(r,base); n=Math.floor(n/2); if(n>0) base=mul(base,base); }
     return r;
   }
   if(isM(b)) throw dimErr();
@@ -658,6 +663,11 @@ function limit(g,a){
     const v=[1e-6,1e-8,1e-10,1e-12].map(at);
     if(v.some(Number.isNaN)) return NaN;
     if(Math.abs(v[3]-v[2])<=1e-6*(1+Math.abs(v[3]))) return v[3];
+    /* roots such as √h approach their limit slowly but steadily: each step shrinks by the same ratio, so the
+       remaining distance is a geometric series and can be added on (Aitken's method). Oscillation and growth fail the ratio test. */
+    const d1=v[1]-v[0], d2=v[2]-v[1], d3=v[3]-v[2];
+    if(d1&&d2&&d3){ const ra=d2/d1, rb=d3/d2;
+      if(ra>0&&rb>0&&rb<0.8&&Math.abs(ra-rb)<=0.1*rb){ const L=v[3]+d3*rb/(1-rb); if(Number.isFinite(L)&&Math.abs(L-v[3])<=Math.abs(d3)*4) return L; } }
     if(Math.abs(v[3])>1e6&&Math.abs(v[3])>Math.abs(v[2])&&Math.abs(v[2])>Math.abs(v[1])&&v[3]*v[2]>0) return v[3]>0?Infinity:-Infinity;
     return NaN;
   };
@@ -767,9 +777,13 @@ function compile(src){
   return f;
 }
 function solve(l,r){
-  const old=V.x, h=x=>{ V.x=x; let v; try{ v=add(l(),r(),-1); }catch(e){ return NaN; } v=num(v); return isN(v)?v:NaN; };
+  /* sc tracks the size of the two sides, so an equation that holds everywhere (x = x, 2(x + 1) = 2x + 2) can be told apart */
+  let sc=0;
+  const old=V.x, h=x=>{ V.x=x; let v; try{ const L=l(), R=r(); v=add(L,R,-1); if(isN(L)&&isN(R)) sc=Math.abs(L)+Math.abs(R); }catch(e){ return NaN; } v=num(v); return isN(v)?v:NaN; };
   const N=6000, xs=[], hs=[], roots=[];
-  for(let k=0;k<=N;k++){ const x=Math.sinh(-14+28*k/N); xs.push(x); hs.push(h(x)); }
+  let fin=0, same=0;
+  for(let k=0;k<=N;k++){ const x=Math.sinh(-14+28*k/N); sc=0; const y=h(x); xs.push(x); hs.push(y); if(Number.isFinite(y)){ fin++; if(Math.abs(y)<=1e-12*(1+sc)) same++; } }
+  if(fin>=50&&same===fin){ V.x=old; const all=[]; all.all=true; return all; }
   const push=x=>{ let v=x; if(Math.abs(v)<1e-9) v=0; if(!roots.some(q=>Math.abs(q-v)<=1e-7*Math.max(1,Math.abs(v)))) roots.push(v); };
   /* scan outward from 0 so the roots nearest the origin are found first */
   const order=Array.from({length:N},(_,k)=>k).sort((p,q)=>Math.min(Math.abs(xs[p]),Math.abs(xs[p+1]))-Math.min(Math.abs(xs[q]),Math.abs(xs[q+1])));
@@ -839,7 +853,7 @@ function exactRow(v,src){
     if(S.mixed&&r[0]>r[1]) return sgn([{t:'mix',w:chars(Math.floor(r[0]/r[1])),a:chars(r[0]%r[1]),b:chars(r[1])}]);
     return sgn([{t:'frac',a:chars(r[0]),b:chars(r[1])}]);
   }
-  if(/π|pi|asin|acos|atan|arg|∠/.test(src)){
+  if(/π|pi|asin|acos|atan|arg|∠|ln/.test(src)){
     r=ratApprox(a/Math.PI,360,1e-13);
     if(r){ const nu=[...(r[0]===1?[]:chars(r[0])),C('π')]; return sgn(r[1]===1?nu:[{t:'frac',a:nu,b:chars(r[1])}]); }
   }
@@ -873,6 +887,7 @@ function valueRow(v,o){
   }
   if(isM(v)) return [{t:'mat',r:v.m.length,c:v.m[0].length,cells:v.m.flat().map(x=>numRow(x,o))}];
   if(v&&v.sol){
+    if(v.sol.all) return [C('true for every x')];
     if(!v.sol.length) return [C('no real solution found')];
     /* show the 8 roots nearest 0, in order, with … where more were found on either side */
     const near=[...v.sol].sort((a,b)=>Math.abs(a)-Math.abs(b)).slice(0,8).sort((a,b)=>a-b);
@@ -1008,8 +1023,8 @@ function findParent(row,target){
     for(const k of kidsOf(n)){ if(k===target) return {prow:row,idx:i,node:n}; const r=findParent(k,target); if(r) return r; } }
   return null;
 }
-const TYPED=['asin','acos','atan','sqrt','sin','cos','tan','log','abs','int','sum','ans','lim','mod','ln','pi'];
-const TYPEDMAP={asin:'c:asin(',acos:'c:acos(',atan:'c:atan(',sin:'c:sin(',cos:'c:cos(',tan:'c:tan(',log:'c:log(',ln:'c:ln(',ans:'c:Ans',pi:'c:π',mod:'c:mod',sqrt:'s:sqrt',abs:'s:abs',int:'s:int',sum:'s:sum',lim:'s:lim'};
+const TYPED=['asin','acos','atan','sqrt','sin','cos','tan','log','abs','int','sum','ans','lim','mod','ln','pi','ncr','npr','rand'];
+const TYPEDMAP={ncr:'c:nCr(',npr:'c:nPr(',rand:'c:Ran#',asin:'c:asin(',acos:'c:acos(',atan:'c:atan(',sin:'c:sin(',cos:'c:cos(',tan:'c:tan(',log:'c:log(',ln:'c:ln(',ans:'c:Ans',pi:'c:π',mod:'c:mod',sqrt:'s:sqrt',abs:'s:abs',int:'s:int',sum:'s:sum',lim:'s:lim'};
 
 class Editor{
   constructor(host,opts={}){
@@ -1348,6 +1363,7 @@ document.addEventListener('keydown',e=>{
   else if(k==='End') ed.move(Infinity);
   else if(/^[ABCDM]$/.test(k)) act('c:'+k);
   else if(k==='X'||k==='Y') act('c:'+k.toLowerCase());
+  else if(/^[A-Z]$/.test(k)){ stoPending=false; updStatus(); ed.letter(k.toLowerCase()); }
   else if(/^[a-z]$/.test(k)){ if(stoPending&&(k==='x'||k==='y')) act('c:'+k); else { stoPending=false; updStatus(); ed.letter(k); } }
   else done=false;
   if(done) e.preventDefault();
@@ -1552,9 +1568,10 @@ function renderTools(){
     const ib=el('button','btn','Insert as decimal'); ib.type='button';
     const parse=()=>{ const t=baseS.val.trim().toLowerCase(), ok={2:/^-?[01]+$/,8:/^-?[0-7]+$/,10:/^-?\d+$/,16:/^-?[0-9a-f]+$/}[baseS.b].test(t); return ok?parseInt(t,baseS.b):NaN; };
     const upd=()=>{ baseS.val=inp.value; baseS.b=+s.value; outp.textContent=''; const v=parse();
-      if(!Number.isFinite(v)||Math.abs(v)>=2**53){ outp.appendChild(el('p','','Enter a whole number that is valid in the chosen base.')); return; }
+      ib.disabled=!Number.isFinite(v)||Math.abs(v)>=2**53;
+      if(ib.disabled){ outp.appendChild(el('p','',Number.isFinite(v)?'This number is too large: the limit is 2⁵³ − 1 (9007199254740991).':'Enter a whole number that is valid in the chosen base.')); return; }
       [[2,'BIN'],[8,'OCT'],[10,'DEC'],[16,'HEX']].forEach(([b,n])=>{ const d=el('button'); d.type='button'; d.style.cursor='default'; d.append(el('span','',n),el('span','',''),el('span','val',v.toString(b).toUpperCase().replace('-','−'))); outp.appendChild(d); }); };
-    inp.oninput=upd; s.onchange=upd; upd(); ib.onclick=()=>insValue(parse()); B.appendChild(ib);
+    inp.oninput=upd; s.onchange=upd; upd(); ib.onclick=()=>{ const v=parse(); if(!Number.isFinite(v)||Math.abs(v)>=2**53) return; closeTools(); active.insRow(chars(String(v).replace('-','−'))); }; B.appendChild(ib);
     para('To convert an answer instead, use 2nd then ►BIN, ►OCT, ►HEX or ►DEC on the keypad.');
   }
 }
@@ -1629,11 +1646,12 @@ function draw(){
   ctx.stroke();
   ctx.fillStyle=css('--muted'); ctx.font='11px "IBM Plex Sans",system-ui,sans-serif';
   const ly=Math.max(4,Math.min(H-16,ay+4)); ctx.textAlign='center'; ctx.textBaseline='top';
-  for(let v=Math.ceil(view.x0/stx)*stx;v<=view.x1;v+=stx){ if(Math.abs(v)<stx/1e6) continue; ctx.fillText(tickLabel(v,stx),X(v),ly); }
+  /* labels at the very edge are pulled inside the canvas, so −10 at the left edge isn't clipped to "10" */
+  for(let v=Math.ceil(view.x0/stx)*stx;v<=view.x1;v+=stx){ if(Math.abs(v)<stx/1e6) continue; const t=tickLabel(v,stx), hw=ctx.measureText(t).width/2+2; ctx.fillText(t,Math.min(W-hw,Math.max(hw,X(v))),ly); }
   ctx.textBaseline='middle';
   const leftSide=ax<40; ctx.textAlign=leftSide?'left':'right';
   const lx=leftSide?Math.max(4,ax+5):Math.min(W-4,ax-5);
-  for(let v=Math.ceil(view.y0/sty)*sty;v<=view.y1;v+=sty){ if(Math.abs(v)<sty/1e6) continue; ctx.fillText(tickLabel(v,sty),lx,Y(v)); }
+  for(let v=Math.ceil(view.y0/sty)*sty;v<=view.y1;v+=sty){ if(Math.abs(v)<sty/1e6) continue; ctx.fillText(tickLabel(v,sty),lx,Math.min(H-8,Math.max(8,Y(v)))); }
 
   /* curves */
   const n=Math.ceil(W)+1; samples=[];
@@ -1681,9 +1699,17 @@ function draw(){
     for(let fj=fi+1;fj<fns.length;fj++){
       const zs=samples[fj]; if(!zs) continue; const f2=fns[fj].f, h=x=>ev(f,x)-ev(f2,x), mine2=[];
       for(let i=0;i<n-1&&mine2.length<40;i++){
-        const a=ys[i]-zs[i], b=ys[i+1]-zs[i+1]; if(!Number.isFinite(a)||!Number.isFinite(b)||a*b>=0) continue;
-        const xa=view.x0+i*sx, r=bisect(h,xa,xa+sx);
-        if(Number.isFinite(r)&&Math.abs(h(r))<yr*1e-6) mine2.push({x:r,y:g(r),kind:'intersection',fi});
+        const a=ys[i]-zs[i], b=ys[i+1]-zs[i+1]; if(!Number.isFinite(a)||!Number.isFinite(b)) continue;
+        const xa=view.x0+i*sx;
+        if(a===0){ mine2.push({x:xa,y:ys[i],kind:'intersection',fi}); continue; }
+        if(a*b<0){ const r=bisect(h,xa,xa+sx); if(Number.isFinite(r)&&Math.abs(h(r))<yr*1e-6) mine2.push({x:r,y:g(r),kind:'intersection',fi}); continue; }
+        /* the curves touch without crossing (y = x² and y = 2x − 1): the gap has a local minimum that reaches 0 */
+        const c=i>0?ys[i-1]-zs[i-1]:NaN;
+        if(Number.isFinite(c)&&a*c>0&&a*b>0&&Math.abs(a)<Math.abs(c)&&Math.abs(a)<=Math.abs(b)){
+          let lo=xa-sx,hi=xa+sx; const ph=(Math.sqrt(5)-1)/2, ah=x=>Math.abs(h(x));
+          for(let k=0;k<60;k++){ const m1=hi-ph*(hi-lo),m2=lo+ph*(hi-lo); if(ah(m1)<ah(m2)) hi=m2; else lo=m1; }
+          const xm=(lo+hi)/2; if(ah(xm)<yr*1e-9) mine2.push({x:xm,y:g(xm),kind:'intersection',fi});
+        }
       }
       if(mine2.length<40) pois.push(...mine2);
     }
@@ -1775,6 +1801,9 @@ function resize(){
   draw();
 }
 new ResizeObserver(resize).observe($('#plotwrap'));
+{ const h=$('#hist'); let pinned=true;
+  h.addEventListener('scroll',()=>{ pinned=h.scrollTop+h.clientHeight>=h.scrollHeight-4; },{passive:true});
+  new ResizeObserver(()=>{ if(pinned) h.scrollTop=h.scrollHeight; }).observe(h); }
 /* crossing the phone/desktop width can reveal the history or editors that were laid out while hidden */
 let wasWide=matchMedia('(min-width:900px)').matches;
 addEventListener('resize',()=>{ const w=matchMedia('(min-width:900px)').matches; if(histStale) renderHist(); if(w!==wasWide){ wasWide=w; mainEd.render(); fns.forEach(o=>o.ed.render()); } });
