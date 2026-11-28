@@ -88,7 +88,7 @@ the file anywhere else, delete it and download it from here instead.
 
 ## Privacy
 
-The apps collect nothing and never connect to the internet: no analytics, no ads, no update checks. The Android app requests no permissions. Settings and graphs are stored only on your device. Links in the About tab open in your browser.
+The apps collect nothing and never connect to the internet: no analytics, no ads, no update checks. The Android app requests no permissions. Settings and graphs are stored only on your device. Links under **MENU → About** open in your browser.
 
 ## Reporting bugs
 
@@ -98,17 +98,19 @@ Pull requests are welcome. By submitting one you agree that your contribution is
 
 ## For maintainers
 
-Every push to `main` builds all three apps; the latest set is also kept on the [`builds` branch](../../tree/builds). Pushes to `testing` build into the `test-builds` branch and never publish a release. To publish a release, change the number in `VERSION` (for example to `1.0.8`) and push to `main`; pushing a tag such as `v1.0.8` does the same.
+Every push to `main` builds all three apps; the latest set is also kept on the [`builds` branch](../../tree/builds). Pushes to `testing` build into the `test-builds` branch and never publish a release. To publish a release, change the number in `VERSION` (for example to `1.0.10`) and push to `main`; pushing a tag such as `v1.0.10` does the same. Every build first runs the maths regression tests in `web/test/`; if any fail, nothing is built or released.
 
 ### Repository layout
 
 | Folder | What it is |
 |---|---|
-| `web/` | The calculator itself. `build.py` inlines the algebra library and fonts into one offline page, `web/dist/index.html`. |
+| `web/` | The calculator itself. `build.py` inlines the algebra library and fonts into one offline page, `web/dist/index.html`. `test/` holds the maths regression tests. |
 | `windows/` | Windows desktop app. [Tauri](https://tauri.app) wrapper that renders the page with Microsoft Edge WebView2. |
 | `android/` | Android app. A native `WebView` that serves the page from the app's own assets. No internet permission. |
 | `art/` | App icon sources. |
 | `docs/screenshots/` | Pictures used in this README. |
+| `licenses/` | Full licence texts for the bundled third-party components. |
+| `tools/` | `third_party_notices.py`, which regenerates `THIRD-PARTY-NOTICES.md`. |
 
 ### Android signing
 
@@ -131,7 +133,7 @@ cd windows && npm ci && npx tauri build        # on Windows, with Rust installed
 cd android && ./gradlew assembleRelease        # with the Android SDK (Android Studio)
 ```
 
-To change the calculator, edit `web/src/index.html` or `web/src/solve.js`. Both apps pick up the rebuilt page.
+To change the calculator, edit `web/src/index.html` or `web/src/solve.js`. Both apps pick up the rebuilt page. Run the maths tests with `cd web && node test/engine.test.js`.
 
 ## Licence
 
