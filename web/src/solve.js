@@ -311,15 +311,21 @@ function splitConst(t,v){
 }
 
 /* ---------- exact fractions and matrices ---------- */
-const fr=(n,d=1)=>{ if(d<0){ n=-n; d=-d; } const g=gcd(n,d)||1; return {n:n/g,d:d/g}; };
+/* Exact fractions use BigInt: with ordinary numbers, a 3 × 3 determinant of 6-decimal entries already needs
+   denominators past 2⁵³ and came out silently wrong. Fractions too long to read are shown as decimals. */
+const bgcd=(a,b)=>{ if(a<0n) a=-a; if(b<0n) b=-b; while(b){ [a,b]=[b,a%b]; } return a; };
+const fr=(n,d=1)=>{ n=BigInt(n); d=BigInt(d); if(d<0n){ n=-n; d=-d; } const g=bgcd(n,d)||1n; return {n:n/g,d:d/g}; };
 const fadd=(a,b)=>fr(a.n*b.d+b.n*a.d,a.d*b.d), fsub=(a,b)=>fr(a.n*b.d-b.n*a.d,a.d*b.d), fmul=(a,b)=>fr(a.n*b.n,a.d*b.d), fdiv=(a,b)=>fr(a.n*b.d,a.d*b.n);
-const fstr=f=>(f.n<0?'−':'')+Math.abs(f.n)+(f.d===1?'':'/'+f.d);
-const frow=f=>{ const b=f.d===1?chars(Math.abs(f.n)):[{t:'frac',a:chars(Math.abs(f.n)),b:chars(f.d)}]; return f.n<0?[C('−'),...b]:b; };
+const fabs=f=>f.n<0n?-f.n:f.n;
+const fnum=f=>{ let n=f.n, d=f.d; const lim=10n**300n; while(n>lim||-n>lim||d>lim){ n/=10n; d/=10n; } return d?Number(n)/Number(d):NaN; };
+const FBIG=10n**10n, fbig=f=>fabs(f)>=FBIG||f.d>=FBIG;
+const fstr=f=>fbig(f)?'≈'+String(Number(fnum(f).toPrecision(10))).replace('-','−'):(f.n<0n?'−':'')+fabs(f)+(f.d===1n?'':'/'+f.d);
+const frow=f=>{ if(fbig(f)) return decRow(fnum(f)); const b=f.d===1n?chars(fabs(f)):[{t:'frac',a:chars(fabs(f)),b:chars(f.d)}]; return f.n<0n?[C('−'),...b]:b; };
 function parseCell(s){
   s=String(s).trim().replace('−','-'); if(s==='') return fr(0);
-  let m=/^(-?\d+)\s*\/\s*(\d+)$/.exec(s); if(m&&+m[2]) return fr(+m[1],+m[2]);
-  m=/^-?\d*\.?\d+$/.exec(s)||/^-?\d+\.?$/.exec(s); if(!m) return null;
-  const d=(s.split('.')[1]||'').length, q=Math.pow(10,d); return fr(Math.round(parseFloat(s)*q),q);
+  let m=/^(-?\d+)\s*\/\s*(\d+)$/.exec(s); if(m) return /[1-9]/.test(m[2])?fr(m[1],m[2]):null;
+  m=/^(-?)(\d*)(?:\.(\d*))?$/.exec(s); if(!m||!(m[2]+(m[3]||''))) return null;
+  const fd=m[3]||''; return fr(m[1]+(m[2]||'0')+fd,10n**BigInt(fd.length));
 }
 const matNode=M=>({t:'mat',r:M.length,c:M[0].length,cells:M.flat().map(frow)});
 const mcopy=M=>M.map(r=>r.slice());
@@ -327,13 +333,13 @@ function rref(M0,steps){
   const M=mcopy(M0), R=M.length, Cn=M[0].length, piv=[]; let r=0, sign=1, scale=fr(1);
   const snap=text=>{ if(steps) steps.push({label:text,row:[matNode(M)]}); };
   for(let c=0;c<Cn&&r<R;c++){
-    let p=r; while(p<R&&M[p][c].n===0) p++;
+    let p=r; while(p<R&&M[p][c].n===0n) p++;
     if(p===R) continue;
     if(p!==r){ [M[p],M[r]]=[M[r],M[p]]; sign=-sign; snap('Swap R'+(r+1)+' and R'+(p+1)); }
     const pv=M[r][c];
-    if(!(pv.n===1&&pv.d===1)){ scale=fmul(scale,pv); M[r]=M[r].map(x=>fdiv(x,pv)); snap('Divide R'+(r+1)+' by '+fstr(pv)+' to make the pivot 1'); }
+    if(!(pv.n===1n&&pv.d===1n)){ scale=fmul(scale,pv); M[r]=M[r].map(x=>fdiv(x,pv)); snap('Divide R'+(r+1)+' by '+fstr(pv)+' to make the pivot 1'); }
     const ops=[];
-    for(let k=0;k<R;k++){ if(k===r||M[k][c].n===0) continue; const f=M[k][c]; M[k]=M[k].map((x,j)=>fsub(x,fmul(f,M[r][j]))); ops.push('R'+(k+1)+' → R'+(k+1)+(f.n<0?' + ':' − ')+fstr(fr(Math.abs(f.n),f.d))+'·R'+(r+1)); }
+    for(let k=0;k<R;k++){ if(k===r||M[k][c].n===0n) continue; const f=M[k][c]; M[k]=M[k].map((x,j)=>fsub(x,fmul(f,M[r][j]))); ops.push('R'+(k+1)+' → R'+(k+1)+(f.n<0n?' + ':' − ')+fstr(fr(fabs(f),f.d))+'·R'+(r+1)); }
     if(ops.length) snap('Clear column '+(c+1)+': '+ops.join(', '));
     piv.push(c); r++;
   }
@@ -715,7 +721,7 @@ function runMat(op){ return guard('mat',()=>{
     return res('Determinant',[C('det('),C('A'),C(')'),C('='),...frow(d)],frow(d));
   }
   if(op==='inv'){
-    sq(Am,'The inverse'); const n=Am.length; if(fdet(Am).n===0) throw new SolveError('This matrix has determinant 0, so it has no inverse.');
+    sq(Am,'The inverse'); const n=Am.length; if(fdet(Am).n===0n) throw new SolveError('This matrix has determinant 0, so it has no inverse.');
     steps.push({label:'Write A next to the identity matrix, then row-reduce until the left half is the identity',row:[matNode(Am.map((r,i)=>[...r,...identF(n)[i]]))]});
     const r=rref(Am.map((r,i)=>[...r,...identF(n)[i]]),steps), inv=r.M.map(row=>row.slice(n));
     steps.push({label:'The right half is now the inverse'});

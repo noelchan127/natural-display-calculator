@@ -161,7 +161,7 @@ h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
 .fn .ed{flex:1;min-width:0;font-size:20px;min-height:36px;padding:4px 2px}
 .fn .ed.active{background:var(--plot-bg)}
 .fn .warn{display:none;color:var(--danger);font-size:11.5px;flex:none}
-.fn.bad .warn{display:inline}
+.fn.bad .warn,.fn.slow .warn{display:inline}
 .fn .fndel{flex:none;border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer;width:28px;height:28px;border-radius:6px}
 .fn .fndel:hover{color:var(--danger)}
 .fnbar{display:flex;align-items:center;gap:10px;padding-top:4px}
@@ -388,6 +388,14 @@ const kidsOf=n=>n.t==='mat'?n.cells:(KIDS[n.t]||[]).map(k=>n[k]);
 const C=v=>({t:'c',v:String(v)});
 const chars=s=>String(s).split('').map(C);
 class CalcError extends Error{constructor(kind){super(kind);this.kind=kind;}}
+/* Time budget. Sums, products, integrals and equation solving call tick(); past the deadline it throws 'slow', so
+   sum(x, 1, 10⁶) inside an integral or an equation stops with a message instead of freezing the app. */
+let DEADLINE=Infinity, EXPIRED=false, TICKS=0;
+function tick(){ if(EXPIRED||((++TICKS&255)===0&&Date.now()>DEADLINE&&(EXPIRED=true))) throw new CalcError('slow'); }
+function withBudget(ms,f){
+  const oldD=DEADLINE, oldE=EXPIRED; DEADLINE=Math.min(oldD,Date.now()+ms);
+  try{ return f(); } finally{ DEADLINE=oldD; EXPIRED=oldE; }
+}
 const synErr=()=>new CalcError('syntax');
 const dimErr=()=>new CalcError('dim');
 
@@ -583,8 +591,8 @@ function nrootR(n,a){
   if(a<0&&Number.isInteger(n)&&Math.abs(n)%2===1) return -Math.pow(-a,1/n);
   return Math.pow(a,1/n);
 }
-function nCr(n,r){ if(!Number.isInteger(n)||!Number.isInteger(r)||r<0||n<r) return NaN; r=Math.min(r,n-r); let v=1; for(let i=1;i<=r;i++) v=v*(n-r+i)/i; return Math.round(v); }
-function nPr(n,r){ if(!Number.isInteger(n)||!Number.isInteger(r)||r<0||n<r) return NaN; let v=1; for(let i=0;i<r;i++) v*=n-i; return v; }
+function nCr(n,r){ if(!Number.isInteger(n)||!Number.isInteger(r)||r<0||n<r) return NaN; r=Math.min(r,n-r); let v=1; for(let i=1;i<=r&&v!==Infinity;i++) v=v*(n-r+i)/i; return Math.round(v); }
+function nPr(n,r){ if(!Number.isInteger(n)||!Number.isInteger(r)||r<0||n<r) return NaN; let v=1; for(let i=0;i<r&&v!==Infinity;i++) v*=n-i; return v; }
 const kAng=()=>S.ang==='deg'?Math.PI/180:S.ang==='grad'?Math.PI/200:1;
 const toRad=x=>S.ang==='rad'?x:(x%(S.ang==='deg'?360:400))*kAng();
 const snap=(v,a)=>(Math.abs(v)<1e-15&&Math.abs(a)>1e-8)?0:v;
@@ -628,7 +636,7 @@ const XK=[0.991455371120812639,0.949107912342758525,0.864864423359769073,0.74153
 const WK=[0.022935322010529225,0.063092092629978553,0.104790010322250184,0.140653259715525919,0.169004726639267903,0.190350578064785410,0.204432940075298892,0.209482141084727828];
 const WG=[0.129484966168869693,0.279705391489276668,0.381830050505118945,0.417959183673469388];
 function gk15(f,a,b){
-  const c=(a+b)/2,h=(b-a)/2,f0=f(c); let rk=WK[7]*f0, rg=WG[3]*f0;
+  tick(); const c=(a+b)/2,h=(b-a)/2,f0=f(c); let rk=WK[7]*f0, rg=WG[3]*f0;
   for(let i=0;i<7;i++){ const d=h*XK[i], s=f(c-d)+f(c+d); rk+=WK[i]*s; if(i%2===1) rg+=WG[(i-1)/2]*s; }
   return [rk*h,Math.abs((rk-rg)*h)];
 }
@@ -691,7 +699,7 @@ function special(n,args){
   if(n==='lim'){ need(2); const [f,at]=args; return guard(()=>limit(withX(f),real(at))); }
   need(3); const [f,lo,hi]=args, isSum=n==='sum';
   return guard(()=>{ const a=real(lo),b=real(hi); if(!Number.isInteger(a)||!Number.isInteger(b)||b-a>1e6) return NaN;
-    let s=isSum?0:1; for(let k=a;k<=b;k++){ V.x=k; s=isSum?add(s,f()):mul(s,f()); } return s; });
+    let s=isSum?0:1; for(let k=a;k<=b;k++){ tick(); V.x=k; s=isSum?add(s,f()):mul(s,f()); } return s; });
 }
 const RELS={'=':(a,b)=>Math.abs(a-b)<=1e-12*Math.max(1,Math.abs(a),Math.abs(b)),'≠':(a,b)=>!RELS['='](a,b),'<':(a,b)=>a<b,'>':(a,b)=>a>b,'≤':(a,b)=>a<=b||RELS['='](a,b),'≥':(a,b)=>a>=b||RELS['='](a,b)};
 
@@ -779,7 +787,7 @@ function compile(src){
 function solve(l,r){
   /* sc tracks the size of the two sides, so an equation that holds everywhere (x = x, 2(x + 1) = 2x + 2) can be told apart */
   let sc=0;
-  const old=V.x, h=x=>{ V.x=x; let v; try{ const L=l(), R=r(); v=add(L,R,-1); if(isN(L)&&isN(R)) sc=Math.abs(L)+Math.abs(R); }catch(e){ return NaN; } v=num(v); return isN(v)?v:NaN; };
+  const old=V.x, h=x=>{ tick(); V.x=x; let v; try{ const L=l(), R=r(); v=add(L,R,-1); if(isN(L)&&isN(R)) sc=Math.abs(L)+Math.abs(R); }catch(e){ if(e.kind==='slow'){ V.x=old; throw e; } return NaN; } v=num(v); return isN(v)?v:NaN; };
   const N=6000, xs=[], hs=[], roots=[];
   let fin=0, same=0;
   for(let k=0;k<=N;k++){ const x=Math.sinh(-14+28*k/N); sc=0; const y=h(x); xs.push(x); hs.push(y); if(Number.isFinite(y)){ fin++; if(Math.abs(y)<=1e-12*(1+sc)) same++; } }
@@ -814,7 +822,8 @@ function clean(v){
   if(isC(v)){ const m=Math.max(Math.abs(v.re),Math.abs(v.im)); if(Math.abs(v.im)<1e-13*m) return v.re; if(Math.abs(v.re)<1e-13*m) return {re:0,im:v.im}; }
   return v;
 }
-function evaluate(row){
+function evaluate(row){ return withBudget(3000,()=>evaluate0(row)); }
+function evaluate0(row){
   const src=ser(row); if(!src) throw synErr();
   const f=compile(src); CMODE=S.cplx||f.hasI;
   if(f.eq) return {sol:solve(f.eq.l,f.eq.r)};
@@ -831,7 +840,7 @@ function decRow(v,forceSci){
   const fixm=str=>chars(str.replace('-','−'));
   const sciRow=(m,e)=>[...fixm(m),C('×'),C('1'),C('0'),{t:'pow',a:fixm(String(e))}];
   const fmt=forceSci?'scin':S.fmt, d=S.digits;
-  if(fmt==='fix'&&Math.abs(v)<1e15) return fixm(v.toFixed(d));
+  if(fmt==='fix'&&Math.abs(v)<1e15) return fixm(v.toFixed(d).replace(/^-(?=[0.]*$)/,''));   /* −0.0001 in FIX 2 is 0.00, not −0.00 */
   if(fmt==='sci'||fmt==='fix'){ const [m,e]=v.toExponential(d).split('e'); return sciRow(m,parseInt(e,10)); }
   if(fmt==='eng'){
     if(v===0) return sciRow((0).toFixed(d),0);
@@ -1144,6 +1153,7 @@ const ANG=['deg','rad','grad'], FMT=['norm','fix','sci','eng'];
 function msg(t){ $('#err').textContent=t; }
 function showErr(e){
   msg(e&&e.kind==='math' ? 'Math error: the result is undefined or too large. Check for division by zero or a value outside a function’s domain.'
+    : e&&e.kind==='slow' ? 'Too slow: this would take too long to work out. Try fewer terms, a smaller range or simpler limits.'
     : e&&e.kind==='dim' ? 'Type error: matrix sizes don’t fit this operation, or a matrix or complex number was used where a plain number is needed.'
     : 'Syntax error: something is missing or out of place. Check empty boxes, brackets and operators.');
 }
@@ -1429,7 +1439,8 @@ function seg(label,opts,cur,pick){
   opts.forEach(([v,t])=>{ const b=el('button','btn'+(v===cur?' sel':''),t); b.type='button'; b.setAttribute('aria-pressed',v===cur?'true':'false'); b.onclick=()=>{ pick(v); renderTools(); }; g.appendChild(b); });
   r.append(lab,g); return r;
 }
-const CONSTS=[['c','Speed of light','299792458',0,'m/s'],['g','Standard gravity','9.80665',0,'m/s²'],['G','Gravitational constant','6.67430',-11,'m³/(kg·s²)'],['h','Planck constant','6.62607015',-34,'J·s'],['ħ','Reduced Planck constant','1.054571817',-34,'J·s'],['k','Boltzmann constant','1.380649',-23,'J/K'],['Nₐ','Avogadro constant','6.02214076',23,'1/mol'],['R','Molar gas constant','8.314462618',0,'J/(mol·K)'],['e','Elementary charge','1.602176634',-19,'C'],['ε₀','Vacuum permittivity','8.8541878128',-12,'F/m'],['μ₀','Vacuum permeability','1.25663706212',-6,'N/A²'],['mₑ','Electron mass','9.1093837015',-31,'kg'],['mₚ','Proton mass','1.67262192369',-27,'kg'],['mₙ','Neutron mass','1.67492749804',-27,'kg'],['u','Atomic mass unit','1.66053906660',-27,'kg'],['F','Faraday constant','96485.33212',0,'C/mol'],['σ','Stefan–Boltzmann constant','5.670374419',-8,'W/(m²·K⁴)'],['R∞','Rydberg constant','10973731.568160',0,'1/m'],['a₀','Bohr radius','5.29177210903',-11,'m'],['α','Fine-structure constant','7.2973525693',-3,''],['b','Wien displacement constant','2.897771955',-3,'m·K'],['μB','Bohr magneton','9.2740100783',-24,'J/T'],['Vₘ','Molar volume, ideal gas (0 °C, 1 atm)','22.41396954',-3,'m³/mol'],['atm','Standard atmosphere','101325',0,'Pa']];
+/* CODATA 2022 values (NIST, May 2024) */
+const CONSTS=[['c','Speed of light','299792458',0,'m/s'],['g','Standard gravity','9.80665',0,'m/s²'],['G','Gravitational constant','6.67430',-11,'m³/(kg·s²)'],['h','Planck constant','6.62607015',-34,'J·s'],['ħ','Reduced Planck constant','1.054571817',-34,'J·s'],['k','Boltzmann constant','1.380649',-23,'J/K'],['Nₐ','Avogadro constant','6.02214076',23,'1/mol'],['R','Molar gas constant','8.314462618',0,'J/(mol·K)'],['e','Elementary charge','1.602176634',-19,'C'],['ε₀','Vacuum permittivity','8.8541878188',-12,'F/m'],['μ₀','Vacuum permeability','1.25663706127',-6,'N/A²'],['mₑ','Electron mass','9.1093837139',-31,'kg'],['mₚ','Proton mass','1.67262192595',-27,'kg'],['mₙ','Neutron mass','1.67492750056',-27,'kg'],['u','Atomic mass unit','1.66053906892',-27,'kg'],['F','Faraday constant','96485.33212',0,'C/mol'],['σ','Stefan–Boltzmann constant','5.670374419',-8,'W/(m²·K⁴)'],['R∞','Rydberg constant','10973731.568157',0,'1/m'],['a₀','Bohr radius','5.29177210544',-11,'m'],['α','Fine-structure constant','7.2973525643',-3,''],['b','Wien displacement constant','2.897771955',-3,'m·K'],['μB','Bohr magneton','9.2740100657',-24,'J/T'],['Vₘ','Molar volume, ideal gas (0 °C, 1 atm)','22.41396954',-3,'m³/mol'],['atm','Standard atmosphere','101325',0,'Pa']];
 const PREFIX=[['T',12],['G',9],['M',6],['k',3],['m',-3],['μ',-6],['n',-9],['p',-12],['f',-15]];
 const UNITS={
   Length:{m:1,km:1000,cm:.01,mm:.001,'μm':1e-6,inch:.0254,foot:.3048,yard:.9144,mile:1609.344,'nautical mile':1852},
@@ -1455,7 +1466,7 @@ function convert(){
   const u=UNITS[conv.cat]; return v*u[conv.from]/u[conv.to];
 }
 function stats(text){
-  const rows=text.split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(/[,;\s]+/).map(Number));
+  const rows=text.replace(/−/g,'-').split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(/[,;\s]+/).map(Number));
   if(!rows.length||rows.some(r=>r.some(Number.isNaN))) return null;
   const xs=rows.map(r=>r[0]), n=xs.length, sum=a=>a.reduce((t,v)=>t+v,0), mean=sum(xs)/n;
   const ss=sum(xs.map(v=>(v-mean)**2)), sorted=xs.slice().sort((a,b)=>a-b);
@@ -1527,7 +1538,7 @@ function renderTools(){
   }else if(toolTab==='const'){
     h('SI prefixes (inserts ×10ⁿ)');
     btnRow(PREFIX.map(([p,e])=>[p+'  10'+String(e).replace('-','−').replace(/[0-9−]/g,d=>'⁰¹²³⁴⁵⁶⁷⁸⁹⁻'['0123456789−'.indexOf(d)]),()=>{ closeTools(); active.insRow([C('×'),C('1'),C('0'),{t:'pow',a:chars(String(e).replace('-','−'))}]); }]));
-    h('Physical constants (CODATA 2018, SI units)');
+    h('Physical constants (CODATA 2022, SI units)');
     const l=el('div','clist');
     CONSTS.forEach(([sym,name,m,e,unit])=>{ const b=el('button'); b.type='button'; b.title='Insert this value';
       b.append(el('span','sym',sym),el('span','',name),el('span','val',m+(e?' ×10^'+String(e).replace('-','−'):'')+' '+unit));
@@ -1583,7 +1594,7 @@ const X=x=>(x-view.x0)/(view.x1-view.x0)*W, Y=y=>H-(y-view.y0)/(view.y1-view.y0)
 const realOf=f=>{ let y; try{ y=num(f()); }catch(e){ return NaN; } return isN(y)?y:NaN; };
 
 function compileFn(o){
-  const src=ser(o.row); o.f=null; o.err=false;
+  const src=ser(o.row); o.f=null; o.err=false; o.slow=false; if(o.li){ o.li.classList.remove('slow'); o.li.querySelector('.warn').textContent='check expression'; }
   if(src){ try{ o.f=compile(src); }catch(e){ o.err=true; } }
   if(o.li) o.li.classList.toggle('bad',o.err);
 }
@@ -1606,6 +1617,8 @@ function buildFnList(){
 }
 $('#addFn').onclick=()=>{ if(fns.length>=6) return; fns.push({row:[],on:true}); buildFnList(); setActive(fns[fns.length-1].ed); showKeys(); save(); };
 
+/* grid positions k·step from lo to hi, counted by k so a step below the numbers' precision can't loop forever */
+function ticks(lo,hi,step){ const out=[], k0=Math.ceil(lo/step), k1=Math.floor(hi/step); const m=k1-k0; if(!(m<=500)) return out; for(let i=0;i<=m;i++) out.push((k0+i)*step); return out; }
 function niceStep(raw){ const p=Math.pow(10,Math.floor(Math.log10(raw))), m=raw/p; return (m<=1?1:m<=2?2:m<=5?5:10)*p; }
 function tickLabel(v,step){
   if(Math.abs(v)<step/1e6) return '0';
@@ -1632,8 +1645,8 @@ function draw(){
   const stx=niceStep(sx*80), sty=niceStep(sy*80);
   const lines=(step,color,vert)=>{
     ctx.strokeStyle=color; ctx.lineWidth=1; ctx.beginPath();
-    if(vert) for(let v=Math.ceil(view.x0/step)*step;v<=view.x1;v+=step){ const p=Math.round(X(v))+.5; ctx.moveTo(p,0); ctx.lineTo(p,H); }
-    else for(let v=Math.ceil(view.y0/step)*step;v<=view.y1;v+=step){ const p=Math.round(Y(v))+.5; ctx.moveTo(0,p); ctx.lineTo(W,p); }
+    if(vert) ticks(view.x0,view.x1,step).forEach(v=>{ const p=Math.round(X(v))+.5; ctx.moveTo(p,0); ctx.lineTo(p,H); });
+    else ticks(view.y0,view.y1,step).forEach(v=>{ const p=Math.round(Y(v))+.5; ctx.moveTo(0,p); ctx.lineTo(W,p); });
     ctx.stroke();
   };
   const minor=s=>{ const m=s/Math.pow(10,Math.floor(Math.log10(s)+1e-9)); return s/(Math.round(m)===2?4:5); };
@@ -1647,20 +1660,23 @@ function draw(){
   ctx.fillStyle=css('--muted'); ctx.font='11px "IBM Plex Sans",system-ui,sans-serif';
   const ly=Math.max(4,Math.min(H-16,ay+4)); ctx.textAlign='center'; ctx.textBaseline='top';
   /* labels at the very edge are pulled inside the canvas, so −10 at the left edge isn't clipped to "10" */
-  for(let v=Math.ceil(view.x0/stx)*stx;v<=view.x1;v+=stx){ if(Math.abs(v)<stx/1e6) continue; const t=tickLabel(v,stx), hw=ctx.measureText(t).width/2+2; ctx.fillText(t,Math.min(W-hw,Math.max(hw,X(v))),ly); }
+  ticks(view.x0,view.x1,stx).forEach(v=>{ if(Math.abs(v)<stx/1e6) return; const t=tickLabel(v,stx), hw=ctx.measureText(t).width/2+2; ctx.fillText(t,Math.min(W-hw,Math.max(hw,X(v))),ly); });
   ctx.textBaseline='middle';
   const leftSide=ax<40; ctx.textAlign=leftSide?'left':'right';
   const lx=leftSide?Math.max(4,ax+5):Math.min(W-4,ax-5);
-  for(let v=Math.ceil(view.y0/sty)*sty;v<=view.y1;v+=sty){ if(Math.abs(v)<sty/1e6) continue; ctx.fillText(tickLabel(v,sty),lx,Math.min(H-8,Math.max(8,Y(v)))); }
+  ticks(view.y0,view.y1,sty).forEach(v=>{ if(Math.abs(v)<sty/1e6) return; ctx.fillText(tickLabel(v,sty),lx,Math.min(H-8,Math.max(8,Y(v)))); });
 
   /* curves */
   const n=Math.ceil(W)+1; samples=[];
   fns.forEach((o,fi)=>{
-    if(!o.on||!o.f){ samples.push(null); return; }
+    if(!o.on||!o.f||o.slow){ samples.push(null); return; }
     const ys=new Float64Array(n), f=o.f;
     ctx.strokeStyle=css('--c'+(fi%5+1)); ctx.lineWidth=2; ctx.lineJoin='round'; ctx.beginPath();
     let pen=false, py=0, pY=0;
+    /* a curve that takes over a second (a sum or integral inside) is marked too slow and not drawn again until edited */
+    const t0=Date.now();
     for(let i=0;i<n;i++){
+      if((i&15)===15&&Date.now()-t0>1000){ o.slow=true; if(o.li){ o.li.classList.add('slow'); o.li.querySelector('.warn').textContent='too slow to graph'; } break; }
       const x=view.x0+i*sx; V.x=x; const y=realOf(f);
       ys[i]=y;
       if(!Number.isFinite(y)){ pen=false; continue; }
@@ -1672,7 +1688,7 @@ function draw(){
       if(pen) ctx.lineTo(i,Yp); else ctx.moveTo(i,Yp);
       pen=true; py=y; pY=Yp;
     }
-    ctx.stroke(); samples.push(ys);
+    ctx.stroke(); samples.push(o.slow?null:ys);
   });
 
   /* points of interest: roots, turning points, intercepts, intersections */
@@ -1680,7 +1696,8 @@ function draw(){
   const ev=(f,x)=>{ V.x=x; return realOf(f); };
   const bisect=(g,a,b)=>{ let fa=g(a); for(let k=0;k<50;k++){ const m=(a+b)/2,fm=g(m); if(!Number.isFinite(fm)) return NaN; if((fa<0)===(fm<0)){ a=m; fa=fm; } else b=m; } return (a+b)/2; };
   const yr=view.y1-view.y0;
-  fns.forEach((o,fi)=>{
+  /* finding the marked points gets its own time budget, so expensive curves can't stall panning */
+  withBudget(800,()=>fns.forEach((o,fi)=>{
     const ys=samples[fi]; if(!ys) return; const f=o.f, g=x=>ev(f,x), mine=[];
     for(let i=0;i<n-1&&mine.length<40;i++){
       const a=ys[i],b=ys[i+1]; if(!Number.isFinite(a)||!Number.isFinite(b)) continue;
@@ -1713,7 +1730,7 @@ function draw(){
       }
       if(mine2.length<40) pois.push(...mine2);
     }
-  });
+  }));
   pois.forEach(p=>{
     ctx.beginPath(); ctx.arc(X(p.x),Y(p.y),3.5,0,7); ctx.fillStyle=css('--plot-bg'); ctx.fill();
     ctx.strokeStyle=p.kind==='intersection'?css('--ink'):css('--c'+(p.fi%5+1)); ctx.lineWidth=1.5; ctx.stroke();
@@ -1789,7 +1806,8 @@ const WIN={wx0:'x0',wx1:'x1',wy0:'y0',wy1:'y1'};
 function syncWin(){ if(!$('#win').classList.contains('open')) return; for(const id in WIN){ const i=$('#'+id); if(document.activeElement!==i) i.value=String(Number(view[WIN[id]].toPrecision(6))); } }
 for(const id in WIN) $('#'+id).addEventListener('change',e=>{
   const v=parseFloat(e.target.value), nv={...view,[WIN[id]]:v};
-  if(Number.isFinite(v)&&nv.x0<nv.x1&&nv.y0<nv.y1){ view=nv; trace=null; draw(); save(); } else syncWin();
+  const wide=(a,b)=>b-a>1e-9*Math.max(1,Math.abs(a),Math.abs(b));
+  if(Number.isFinite(v)&&Math.abs(v)<1e15&&wide(nv.x0,nv.x1)&&wide(nv.y0,nv.y1)){ view=nv; trace=null; draw(); save(); } else syncWin();
 });
 
 function resize(){
@@ -1855,7 +1873,7 @@ buildFnList();
     [{t:'frac',a:[C('1')],b:[C('3')]},C('+'),{t:'frac',a:[C('1')],b:[C('6')]}],
     [{t:'sqrt',a:[C('1'),C('8')]},C('×'),C('sin('),...ang,C(')')],
     [{t:'int',lo:[C('0')],hi:[C('2')],a:[C('x'),{t:'pow',a:[C('2')]}]}]
-  ].forEach(row=>{ try{ pushHist(row,row,evaluate(row),ser(row),true); }catch(e){} });
+  ].forEach(row=>{ try{ histStale=true; pushHist(row,row,evaluate(row),ser(row),true); }catch(e){} });
   Object.assign(S,keep); renderHist();
 }
 

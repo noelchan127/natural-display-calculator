@@ -74,6 +74,19 @@ check('sin²x + cos²x = 1', shown('sin(x)^2+cos(x)^2=1'), 'true for every x');
 check('2x+4 = 2x+5 has no solution', shown('2x+4=2x+5'), 'no real solution found');
 check('x² = 4 still solved', ev('x^2=4').sol.length, 2);
 
+/* ---- second round: hangs, overflow, display ---- */
+mode({});
+{ const t0 = Date.now(); check('nCr(10^12,10^11) overflows quickly', ev('nCr(10^12,10^11)'), 'ERR:math'); check('…in under a second', Date.now() - t0, ms => ms < 1000); }
+{ const t0 = Date.now(); check('nPr(10^15,10^14) overflows quickly', ev('nPr(10^15,10^14)'), 'ERR:math'); check('…in under a second', Date.now() - t0, ms => ms < 1000); }
+check('sum of a million terms still works', ev('sum(x,1,10^6)'), 500000500000);
+{ const t0 = Date.now(); check('a billion-term nested sum stops with "too slow"', ev('sum(sum(x,1,1000),1,10^6)'), 'ERR:slow'); check('…after the time budget, not forever', Date.now() - t0, ms => ms < 6000); }
+check('equation with a huge sum stops with "too slow"', ev('sum(x,1,10^6)=x'), 'ERR:slow');
+check('after a slow one, normal sums work again', ev('sum(x,1,10)'), 55);
+mode({ fmt: 'fix', digits: 2 });
+check('FIX 2 of −0.0001 has no minus sign', text(E.decRow(-0.0001)), '0.00');
+check('FIX 2 of −1.234', text(E.decRow(-1.234)), '−1.23');
+mode({});
+
 /* ---- Solve tab (non-UI parts of solve.js) ---- */
 const steps = src => R('(()=>{ const s=[]; D(parseCAS(' + JSON.stringify(src) + '),"x",s); return s.map(o=>o.label); })()');
 check('√(x−10) steps go outside-in', steps('sqrt(x-10)')[0], l => /Derivative of √/.test(l));
@@ -88,6 +101,13 @@ check('∫ log₁₀ x dx has a closed form', R('NJ("integrate("+forInt("log10(x
 check('log10 rewrite keeps nesting', R('forInt("log10(log10(x)+1)")'), '(log((log(x)/log(10))+1)/log(10))');
 check('sector over 360° rejected', (() => { try { Sv.GEO.sector.run({ r: 1, t: 400 }); return 'ok'; } catch (e) { return e.message; } })(), m => /360/.test(m));
 check('full-circle sector allowed', Sv.GEO.sector.run({ r: 1, t: 360 }).out[0][1], near(2 * Math.PI));
+// matrix fractions are exact BigInt: 6-decimal 3 × 3 determinants used to come out wrong past 2⁵³
+check('exact 3×3 determinant of 6-decimal entries', R('(()=>{ const d=fdet([["0.123457","0.234561","0.345671"],["0.456781","0.567891","0.678912"],["0.789123","0.891234","0.912345"]].map(r=>r.map(parseCell))); return String(d.n)+"/"+String(d.d); })()'), '2992736694761181/1000000000000000000');
+check('long fractions shown as decimals', R('fstr(fr(2992736694761181n,1000000000000000000n))'), '≈0.002992736695');
+check('det of [[1/2,1/3],[1/4,1/5]]', R('fstr(fdet([["1/2","1/3"],["1/4","1/5"]].map(r=>r.map(parseCell))))'), '1/60');
+check('matrix cells: −2.5, .5, 7., −3/4', R('["-2.5",".5","7.","−3/4"].map(x=>fstr(parseCell(x)))'), ['−5/2', '1/2', '7', '−3/4']);
+check('matrix cells rejected: 3/0, abc, ., -', R('["3/0","abc",".","-"].map(parseCell)'), [null, null, null, null]);
+check('row reduction still exact', R('rref([["2","1","-1","8"],["-3","-1","2","-11"],["-2","1","2","-3"]].map(r=>r.map(parseCell)),[]).M.map(r=>r.map(fstr))'), [['1', '0', '0', '2'], ['0', '1', '0', '3'], ['0', '0', '1', '−1']]);
 check('isosceles triangle labels', Sv.GEO.iso.run({ a: 5, b: 6 }).triNames, ['a', 'a', 'b']);
 
 console.log(pass + ' passed, ' + fail + ' failed');
