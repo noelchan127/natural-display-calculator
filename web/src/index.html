@@ -1390,8 +1390,11 @@ const APP_VERSION='__APP_VERSION__';
 /* public: set to true once the GitHub repository is public, to show the links to it in the About tab */
 const APP={public:true,authorUrl:'https://github.com/noelchan127',repoUrl:'https://github.com/noelchan127/natural-display-calculator'};
 APP.releasesUrl=APP.repoUrl+'/releases/latest';
+APP.siteUrl='https://noelchan127.github.io/natural-display-calculator/';
 /* where this copy is running: the Android app exposes its haptics bridge, the Windows app is served from tauri.localhost */
 const PLATFORM=(typeof window!=='undefined'&&window.AndroidHaptics)?'android':(typeof location!=='undefined'&&location.hostname==='tauri.localhost')?'windows':'web';
+/* ONLINE: this copy is the website on GitHub Pages, which always carries the latest release */
+const ONLINE=PLATFORM==='web'&&typeof location!=='undefined'&&location.hostname==='noelchan127.github.io';
 /* Light/Dark/Match system. The CSS keys off data-theme on <html>; the apps are told too so the
    Android system bars and the Windows title bar match the page. */
 const isDark=()=>S.theme==='dark'||(S.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
@@ -1415,7 +1418,7 @@ function linkLine(label,text,url,gap){
   p.append(label,a); return p;
 }
 function systemInfo(){
-  const n=navigator, sc=screen, plat={android:'Android app',windows:'Windows app',web:location.protocol==='file:'?'Offline web page':'Web page'}[PLATFORM];
+  const n=navigator, sc=screen, plat={android:'Android app',windows:'Windows app',web:location.protocol==='file:'?'Offline web page':ONLINE?'Website':'Web page'}[PLATFORM];
   return ['Natural Display Calculator '+APP_VERSION, 'Platform: '+plat, 'Browser engine: '+n.userAgent,
     'Screen: '+sc.width+'×'+sc.height+' at '+(window.devicePixelRatio||1)+'× scale; window '+innerWidth+'×'+innerHeight,
     'Language: '+(n.language||'?'), 'Layout: '+(matchMedia('(min-width:900px)').matches?'wide':'narrow')+', '+(isDark()?'dark':'light')+' theme ('+(S.theme==='system'?'matching system':'chosen')+')',
@@ -1511,8 +1514,11 @@ function renderTools(){
     if(APP.public){
       /* the address is shown in full so it can be typed on another device */
       B.appendChild(linkLine('Updates, source code and bug reports: ',APP.repoUrl.replace('https://',''),APP.repoUrl,true));
-      B.appendChild(linkLine('Latest version: ','download page',APP.releasesUrl));
-      B.appendChild(el('p','abt-grey','The app never connects to the internet. Links open in your browser, and updates are installed by '+(PLATFORM==='android'?'installing the new APK':PLATFORM==='windows'?'running the new installer':'downloading the new offline file')+'.'));
+      B.appendChild(linkLine(ONLINE?'Windows and Android apps: ':'Latest version: ','download page',APP.releasesUrl));
+      if(!ONLINE) B.appendChild(linkLine('Use it in a browser: ',APP.siteUrl.replace('https://','').replace(/\/$/,''),APP.siteUrl));
+      B.appendChild(el('p','abt-grey',ONLINE
+        ?'This website always runs the latest version. GitHub hosts the page; once it has loaded, the calculator sends nothing over the internet, and your settings and graphs stay in this browser.'
+        :'The app never connects to the internet. Links open in your browser, and updates are installed by '+(PLATFORM==='android'?'installing the new APK':PLATFORM==='windows'?'running the new installer':'downloading the new offline file')+'.'));
     }else{
       B.appendChild(el('p','abt-grey abt-gap','The app never connects to the internet. To update, '+(PLATFORM==='android'?'install the new APK over this one':PLATFORM==='windows'?'run the new installer':'replace this file with the new one')+'; your settings and graphs are kept.'));
     }
