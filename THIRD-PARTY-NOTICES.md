@@ -163,7 +163,7 @@ The installer also contains Microsoft's Edge WebView2 Runtime bootstrapper, whic
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/cfg-if |
 | chrono | 0.4.45 | MIT OR Apache-2.0 | https://github.com/chronotope/chrono |
 | const-oid | 0.10.3 | Apache-2.0 OR MIT | https://github.com/RustCrypto/formats |
-| cookie | 0.18.2 | MIT OR Apache-2.0 | https://github.com/SergioBenitez/cookie-rs |
+| cookie | 0.18.3 | MIT OR Apache-2.0 | https://github.com/SergioBenitez/cookie-rs |
 | cpufeatures | 0.3.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | crc32fast | 1.5.5 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast |
 | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
@@ -490,7 +490,7 @@ Each crate is used under the licence named after its notice (where several are o
 
     Copyright (c) 2020-2026 The RustCrypto Project Developers
 
-**cookie 0.18.2** (MIT)
+**cookie 0.18.3** (MIT)
 
     Copyright 2017 Sergio Benitez
     Copyright 2014 Alex Chricton
