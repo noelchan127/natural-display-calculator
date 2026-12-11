@@ -1391,6 +1391,7 @@ const APP_VERSION='__APP_VERSION__';
 const APP={public:true,authorUrl:'https://github.com/noelchan127',repoUrl:'https://github.com/noelchan127/natural-display-calculator'};
 APP.releasesUrl=APP.repoUrl+'/releases/latest';
 APP.siteUrl='https://noelchan127.github.io/natural-display-calculator/';
+APP.homeUrl='https://noelchan127.github.io/';
 /* where this copy is running: the Android app exposes its haptics bridge, the Windows app is served from tauri.localhost */
 const PLATFORM=(typeof window!=='undefined'&&window.AndroidHaptics)?'android':(typeof location!=='undefined'&&location.hostname==='tauri.localhost')?'windows':'web';
 /* ONLINE: this copy is the website on GitHub Pages, which always carries the latest release */
@@ -1507,6 +1508,7 @@ function renderTools(){
     const t=el('div','abt-title','Natural Display Calculator'); B.appendChild(t);
     B.appendChild(el('div','abt-ver','Version '+(/^\d/.test(APP_VERSION)?APP_VERSION:'(development build)')));
     B.appendChild(APP.public?linkLine('Made by ','Noel Chan',APP.authorUrl):el('p','abt-line','Made by Noel Chan'));
+    if(APP.public) B.appendChild(linkLine('More apps by Noel Chan: ','noelchan127.github.io',APP.homeUrl));
     /* the licence link opens the text built into the app, so it works offline */
     const lp=el('p','abt-line'), la=el('a',null,'GNU GPL v3.0 or later'); la.href='#'; la.onclick=e=>{ e.preventDefault(); showText('lic-gpl','The licence'); };
     lp.append('Licence: ',la); B.appendChild(lp);
