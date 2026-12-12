@@ -761,7 +761,7 @@ function runMat(op){ return guard('mat',()=>{
 /* geometry drawings: every shape is drawn to scale unless one dimension is so much larger than another
    that the drawing would be unreadable; then it is stretched and labelled "Not to scale". */
 const SVGS='fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"', SVGD='fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity=".6"';
-const f1=v=>(+v).toFixed(1);
+const f1=v=>(+v).toFixed(1), txtW=t=>t.length*6.4+2; // label width estimate at 11px
 const svgT=(x,y,t,an)=>'<text x="'+f1(x)+'" y="'+f1(y)+'"'+(an?' text-anchor="'+an+'"':'')+'>'+t+'</text>';
 const svgL=(x1,y1,x2,y2,a)=>'<line x1="'+f1(x1)+'" y1="'+f1(y1)+'" x2="'+f1(x2)+'" y2="'+f1(y2)+'" '+(a||SVGS)+'/>';
 function svgWrap(W,H,body,label,stretched){
@@ -778,17 +778,24 @@ const ellHalf=(cx,cy,rx,ry,front)=>'<path d="M'+f1(cx-rx)+','+f1(cy)+' A'+f1(rx)
 const dot=(x,y)=>'<circle cx="'+f1(x)+'" cy="'+f1(y)+'" r="2" fill="currentColor"/>';
 function triSvg(s,nm,opt){
   nm=nm||['a','b','c']; opt=opt||{};
-  const [a,b,c]=s, x=(b*b+c*c-a*a)/(2*c), y=Math.sqrt(Math.max(0,b*b-x*x)), w=Math.max(c,x)-Math.min(0,x), sc=Math.min(260/w,150/(y||1)), ox=30-Math.min(0,x)*sc, oy=24+y*sc;
+  const [a,b,c]=s, x=(b*b+c*c-a*a)/(2*c), y=Math.sqrt(Math.max(0,b*b-x*x)), w=Math.max(c,x)-Math.min(0,x), sc=Math.min(260/w,150/(y||1)), lift=y*sc<50?10:0, ox=30-Math.min(0,x)*sc, oy=24+lift+y*sc; // lift: raise side labels clear of a flat triangle's sides
   const P=[[0,0],[c,0],[x,y]].map(([px,py])=>[ox+px*sc,oy-py*sc]), pt=q=>f1(q[0])+','+f1(q[1]);
   let body='<polygon points="'+P.map(pt).join(' ')+'" '+SVGS+'/>';
   // right-angle marks
   [0,1,2].forEach(i=>{ const p=P[i], u=P[(i+1)%3], v=P[(i+2)%3], ux=u[0]-p[0], uy=u[1]-p[1], vx=v[0]-p[0], vy=v[1]-p[1], lu=Math.hypot(ux,uy), lv=Math.hypot(vx,vy);
     if(lu&&lv&&Math.abs(ux*vx+uy*vy)<1e-6*lu*lv){ const k=Math.min(10,lu/3,lv/3), q1=[p[0]+ux/lu*k,p[1]+uy/lu*k], q2=[p[0]+vx/lv*k,p[1]+vy/lv*k], q3=[q1[0]+vx/lv*k,q1[1]+vy/lv*k];
       body+='<polyline points="'+pt(q1)+' '+pt(q3)+' '+pt(q2)+'" fill="none" stroke="currentColor" stroke-width="1"/>'; } });
-  if(opt.height){ const foot=[P[2][0],P[0][1]]; body+=svgL(P[2][0],P[2][1],foot[0],foot[1],SVGD)+svgT(P[2][0]+5,(P[2][1]+3*foot[1])/4+4,opt.height); }
   if(opt.vertices){ body+=svgT(P[0][0]-6,P[0][1]+4,'A','end')+svgT(P[1][0]+6,P[1][1]+4,'B')+svgT(P[2][0],P[2][1]-7,'C','middle'); }
-  body+=svgT(ox+c*sc/2,oy+16,nm[2]+' = '+g8(c),'middle')+svgT(ox+(x+c)/2*sc+8,oy-y*sc/2,nm[0]+' = '+g8(a))+svgT(ox+x/2*sc-8,oy-y*sc/2,nm[1]+' = '+g8(b),'end');
-  return svgWrap(w*sc+60,y*sc+48,body,'Triangle');
+  const la=nm[0]+' = '+g8(a), lb=nm[1]+' = '+g8(b), lc=nm[2]+' = '+g8(c), ax=ox+(x+c)/2*sc+8, bx=ox+x/2*sc-8, my=oy-y*sc/2-lift;
+  body+=svgT(ox+c*sc/2,oy+16,lc,'middle')+svgT(ax,my,la)+svgT(bx,my,lb,'end');
+  // Track how far the labels reach so none is cut off at the edges.
+  let minX=Math.min(P[0][0],P[2][0],bx-txtW(lb),ox+c*sc/2-txtW(lc)/2, opt.vertices?P[0][0]-6-txtW('A'):Infinity), maxX=Math.max(P[1][0],P[2][0],ax+txtW(la),ox+c*sc/2+txtW(lc)/2, opt.vertices?P[1][0]+6+txtW('B'):-Infinity);
+  if(opt.height){ const foot=[P[2][0],P[0][1]], ly=(P[2][1]+3*foot[1])/4, room=(P[1][0]-P[0][0])/2*(ly-P[2][1])/(foot[1]-P[2][1]||1);
+    body+=svgL(P[2][0],P[2][1],foot[0],foot[1],SVGD);
+    if(5+txtW(opt.height)+4<room) body+=svgT(P[2][0]+5,ly+4,opt.height);
+    else { const dx=Math.max(P[1][0],ax+txtW(la))+12; body+=dimV(dx,P[2][1],foot[1],opt.height); maxX=Math.max(maxX,dx+7+txtW(opt.height)); } }
+  const shift=8-minX;
+  return svgWrap(maxX-minX+16,y*sc+48+lift,'<g transform="translate('+f1(shift)+',0)">'+body+'</g>','Triangle');
 }
 const FIG={
   circle({r}){ const R=70,cx=95,cy=85; return svgWrap(190,170,ell(cx,cy,R,R)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+svgT(cx+R/2,cy-6,'r = '+g8(r),'middle'),'Circle'); },
