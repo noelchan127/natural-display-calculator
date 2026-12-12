@@ -110,5 +110,19 @@ check('matrix cells rejected: 3/0, abc, ., -', R('["3/0","abc",".","-"].map(pars
 check('row reduction still exact', R('rref([["2","1","-1","8"],["-3","-1","2","-11"],["-2","1","2","-3"]].map(r=>r.map(parseCell)),[]).M.map(r=>r.map(fstr))'), [['1', '0', '0', '2'], ['0', '1', '0', '3'], ['0', '0', '1', '−1']]);
 check('isosceles triangle labels', Sv.GEO.iso.run({ a: 5, b: 6 }).triNames, ['a', 'a', 'b']);
 
+// geometry accuracy and messages (Dec 2026 debug pass)
+const geoErr = (id, v) => { try { Sv.GEO[id].run(v); return 'ok'; } catch (e) { return e.message; } };
+const outOf = (r, name) => r.out.find(x => x[0] === name)[1];
+check('thin triangle keeps its tiny angle (half-angle formula)', Sv.GEO.tri.run({ a: 1e-6, b: 1e6, c: 1e6 }).out[3][1], near(2 * Math.asin(5e-13) * 180 / Math.PI, 1e-9));
+check('triAngle agrees with the cosine rule for 3-4-5', Sv.triAngle(5, 3, 4), near(90));
+check('two sides and a tiny included angle', Sv.GEO.tri.run({ a: 1, b: 1, C: 1e-6 }).out[2][1], near(2 * Math.sin(1e-6 * Math.PI / 360), 1e-9));
+check('segment area for a tiny angle (no cancellation)', outOf(Sv.GEO.sector.run({ r: 1, t: 1e-6 }), 'Segment area'), near(Math.pow(1e-6 * Math.PI / 180, 3) / 12, 1e-9));
+check('very wide isosceles keeps its base angles', outOf(Sv.GEO.iso.run({ b: 10, h: 1e-9 }), 'Base angles'), near(Math.atan(2e-10) * 180 / Math.PI, 1e-9));
+check('isosceles base too long: message gives the numbers', geoErr('iso', { a: 1, b: 5 }), m => /1 \+ 1 = 2/.test(m) && /less than 2/.test(m));
+check('Pythagoras message names the leg that was entered', geoErr('pyth', { b: 5, c: 3 }), m => /leg b \(5\)/.test(m));
+check('triangle sides message gives the numbers', geoErr('tri', { a: 1, b: 2, c: 5 }), m => /1 \+ 2 = 3/.test(m));
+check('geometry input: numbers and fractions', ['2.5', '−4', '3/4', '1e3', ' 7 ', '.5'].map(Sv.geoNum), [2.5, -4, 0.75, 1000, 7, 0.5]);
+check('geometry input: junk refused, not half-read', ['3abc', '1,5', '3/4/5', '−', 'abc', ''].map(Sv.geoNum).map(Number.isNaN), [true, true, true, true, true, true]);
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
