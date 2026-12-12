@@ -358,7 +358,14 @@ const thMinusSin=th=>{ if(th>0.5) return th-Math.sin(th); let t=th*th*th/6, sum=
 /* Lengths are limited to 10⁻¹⁰⁰…10¹⁰⁰ so their squares and cubes stay within what the calculator can hold. */
 const GEO_MIN=1e-100, GEO_MAX=1e100;
 /* A geometry input: a plain number (2.5, 1e-3, −4) or a fraction (3/4). Anything else is refused rather than half-read. */
-function geoNum(t){ t=t.replace(/[−–]/g,'-').replace(/\s+/g,''); const m=t.match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(?:\/([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?))?$/i); if(!m) return NaN; return m[2]===undefined?+m[1]:+m[1]/+m[2]; }
+function geoNum(t){
+  t=t.replace(/[−–]/g,'-').trim();
+  let m=t.match(/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i); if(m) return +t;                     // 2.5, -4, 1e3
+  m=t.match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*\/\s*((?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)$/i); // 3/4
+  if(m){ if(+m[2]===0) throw new SolveError('A fraction cannot have 0 underneath.'); return +m[1]/+m[2]; }
+  m=t.match(/^([-+]?)(\d+)\s+(\d+)\s*\/\s*(\d+)$/);                                                    // 1 1/2
+  if(m){ if(+m[4]===0) throw new SolveError('A fraction cannot have 0 underneath.'); return (m[1]==='-'?-1:1)*(+m[2]+m[3]/m[4]); }
+  return NaN; }
 /* Angle opposite side a, given sides a, b, c. Same result as the cosine rule, but by the half-angle formula
    tan(A/2) = √((a−b+c)(a+b−c) / ((a+b+c)(−a+b+c))) with Kahan's ordering, which stays accurate for very thin triangles. */
 function triAngle(a,b,c){
@@ -391,6 +398,7 @@ const GEO={
           an[j]=cosA(j); an[k]=180-an[ai]-an[j]; st.push('Cosine rule again: '+A3[j]+' = '+g8(an[j])+'°','Angles add to 180°: '+A3[k]+' = '+g8(an[k])+'°');
         }else{
           const o=[0,1,2].find(x=>x!==ai&&x!==si), sn=s[o]*Math.sin(rad(an[ai]))/s[ai];
+          if(an[ai]>=90&&s[ai]<=s[o]) throw new SolveError('No triangle fits these values: angle '+A3[ai]+' is '+g8(an[ai])+'°, so it is the largest angle and side '+S3[ai]+' opposite it must be the longest side. It has to be longer than '+S3[o]+' ('+g8(s[o])+').');
           if(sn>1+1e-12) throw new SolveError('No triangle fits these values: side '+S3[ai]+' ('+g8(s[ai])+'), opposite angle '+A3[ai]+', is too short to reach the third side. With these values it must be at least '+g8(s[o]*Math.sin(rad(an[ai])))+'.');
           st.push('Two sides and an angle not between them: sine rule, sin '+A3[o]+' = '+S3[o]+'·sin '+A3[ai]+' / '+S3[ai]+' = '+g8(Math.min(1,sn)));
           an[o]=deg(Math.asin(Math.min(1,sn)));
@@ -429,8 +437,8 @@ const GEO={
       st.push('d = 2r = '+g8(2*r),'C = 2πr = '+g8(2*Math.PI*r),'A = πr² = π·'+g8(r)+'² = '+g8(Math.PI*r*r));
       return {out:[['Radius',r],['Diameter',2*r],['Circumference',2*Math.PI*r],['Area',Math.PI*r*r]],steps:st,fig:{r}}; }},
   sector:{name:'Sector and arc',hint:'Enter the radius and the central angle.',fields:[['r','Radius r'],['t','Angle θ (°)']],need:2,
-    run(v){ if(v.t>360) throw new SolveError('The angle of a sector is at most 360°.'); const {r,t}=v, th=rad(t), arc=r*th, ar=r*r*th/2, ch=2*r*Math.sin(th/2), seg=r*r*thMinusSin(th)/2;
-      return {out:[['Arc length',arc],['Sector area',ar],['Chord length',ch],['Segment area',seg]],steps:['θ in radians = θ°·π/180 = '+g8(th),'Arc length = r·θ = '+g8(arc),'Sector area = ½·r²·θ = '+g8(ar),'Chord = 2·r·sin(θ/2) = '+g8(ch),'Segment area = ½·r²·(θ − sin θ) = '+g8(seg)],fig:{r,t}}; }},
+    run(v){ if(v.t>360) throw new SolveError('The angle of a sector is at most 360°.'); const {r,t}=v, th=rad(t), arc=r*th, ar=r*r*th/2, ch=t===360?0:2*r*Math.sin(th/2), seg=r*r*thMinusSin(th)/2;
+      return {out:[['Arc length',arc],['Sector area',ar],['Chord length',ch,'',true],['Segment area',seg]],steps:['θ in radians = θ°·π/180 = '+g8(th),'Arc length = r·θ = '+g8(arc),'Sector area = ½·r²·θ = '+g8(ar),'Chord = 2·r·sin(θ/2) = '+g8(ch),'Segment area = ½·r²·(θ − sin θ) = '+g8(seg)],fig:{r,t}}; }},
   rect:{name:'Rectangle',hint:'Enter the width and height.',fields:[['w','Width'],['h','Height']],need:2,
     run(v){ const {w,h}=v; return {out:[['Area',w*h],['Perimeter',2*(w+h)],['Diagonal',Math.hypot(w,h)]],steps:['Area = w·h = '+g8(w*h),'Perimeter = 2(w + h) = '+g8(2*(w+h)),'Diagonal = √(w² + h²) = '+g8(Math.hypot(w,h))],fig:{w,h}}; }},
   poly:{name:'Regular polygon',hint:'Enter the number of sides and the side length.',fields:[['n','Number of sides n'],['s','Side length s']],need:2,
@@ -777,9 +785,13 @@ const SVGS='fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin
 const f1=v=>(+v).toFixed(1), txtW=t=>t.length*6.4+2; // label width estimate at 11px
 const svgT=(x,y,t,an)=>'<text x="'+f1(x)+'" y="'+f1(y)+'"'+(an?' text-anchor="'+an+'"':'')+'>'+t+'</text>';
 const svgL=(x1,y1,x2,y2,a)=>'<line x1="'+f1(x1)+'" y1="'+f1(y1)+'" x2="'+f1(x2)+'" y2="'+f1(y2)+'" '+(a||SVGS)+'/>';
+/* Wraps a drawing whose shapes lie within 0…W × 0…H, then widens the picture so no label is cut off at an edge. */
 function svgWrap(W,H,body,label,stretched){
-  if(stretched) body+=svgT(W/2,H-4,'Not to scale','middle');
-  return '<svg viewBox="0 0 '+Math.ceil(W)+' '+Math.ceil(H)+'" width="'+Math.ceil(W)+'" role="img" aria-label="'+label+(stretched?', not to scale':', drawn to scale')+'">'+body+'</svg>';
+  let x0=0, y0=0, x1=W, y1=H; const re=/<text x="([^"]+)" y="([^"]+)"(?: text-anchor="([^"]+)")?>([^<]*)<\/text>/g; let m;
+  while((m=re.exec(body))){ const x=+m[1], y=+m[2], w=txtW(m[4]), a=m[3]==='middle'?x-w/2:m[3]==='end'?x-w:x; x0=Math.min(x0,a-4); x1=Math.max(x1,a+w+4); y0=Math.min(y0,y-12); y1=Math.max(y1,y+5); }
+  if(stretched){ body+=svgT((x0+x1)/2,y1+12,'Not to scale','middle'); y1+=16; }
+  x0=Math.floor(x0); y0=Math.floor(y0); W=Math.ceil(x1-x0); H=Math.ceil(y1-y0);
+  return '<svg viewBox="'+x0+' '+y0+' '+W+' '+H+'" width="'+W+'" role="img" aria-label="'+label+(stretched?', not to scale':', drawn to scale')+'">'+body+'</svg>';
 }
 /* Squash extreme proportions: no drawn dimension is less than a sixth of the largest. */
 function fitDims(vals){ const m=Math.max(...vals), out=vals.map(x=>Math.max(x,m/6)); return {d:out,stretched:out.some((x,i)=>x!==vals[i])}; }
@@ -805,54 +817,57 @@ function triSvg(s,nm,opt){
   let minX=Math.min(P[0][0],P[2][0],bx-txtW(lb),ox+r*sc/2-txtW(lc)/2, opt.vertices?P[0][0]-6-txtW('A'):Infinity), maxX=Math.max(P[1][0],P[2][0],ax+txtW(la),ox+r*sc/2+txtW(lc)/2, opt.vertices?P[1][0]+6+txtW('B'):-Infinity);
   if(opt.height){ const foot=[P[2][0],P[0][1]], ly=(P[2][1]+3*foot[1])/4, room=(P[1][0]-P[0][0])/2*(ly-P[2][1])/(foot[1]-P[2][1]||1);
     body+=svgL(P[2][0],P[2][1],foot[0],foot[1],SVGD);
-    if(5+txtW(opt.height)+4<room) body+=svgT(P[2][0]+5,ly+4,opt.height);
+    if(5+txtW(opt.height)+4<room&&foot[1]-P[2][1]>36) body+=svgT(P[2][0]+5,ly+4,opt.height);
     else { const dx=Math.max(P[1][0],ax+txtW(la))+12; body+=dimV(dx,P[2][1],foot[1],opt.height); maxX=Math.max(maxX,dx+7+txtW(opt.height)); } }
-  const shift=8-minX;
-  return svgWrap(maxX-minX+16,y*sc+48+lift,'<g transform="translate('+f1(shift)+',0)">'+body+'</g>','Triangle');
+  void minX; return svgWrap(Math.max(P[0][0],P[1][0],P[2][0])+8,y*sc+48+lift,body,'Triangle');
 }
+/* Radius label: centred on the radius when it fits inside the circle, otherwise just outside, to the right. */
+const rLab=(cx,y,R,t)=>txtW(t)<R-12?svgT(cx+R/2,y,t,'middle'):svgT(cx+R+6,y+10,t);
 const FIG={
-  circle({r}){ const R=70,cx=95,cy=85; return svgWrap(190,170,ell(cx,cy,R,R)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+svgT(cx+R/2,cy-6,'r = '+g8(r),'middle'),'Circle'); },
+  circle({r}){ const R=70,cx=95,cy=85; return svgWrap(190,170,ell(cx,cy,R,R)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+rLab(cx,cy-6,R,'r = '+g8(r)),'Circle'); },
   sector({r,t}){
     const R=80, th=rad(t), full=t>=360-1e-9, pts=[[0,0]]; for(let k=0;k<=48;k++){ const a=th*k/48; pts.push([R*Math.cos(a),-R*Math.sin(a)]); }
-    const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys), cx=40-x0, cy=26-y0, W=Math.max(...xs)-x0+110, H=Math.max(...ys)-y0+52;
+    const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys), cx=40-x0, cy=26-y0, W=Math.max(...xs)-x0+80, H=Math.max(...ys)-y0+52;
     const ex=cx+R*Math.cos(th), ey=cy-R*Math.sin(th);
-    let body=full?ell(cx,cy,R,R)+svgL(cx,cy,cx+R,cy):'<path d="M'+f1(cx)+','+f1(cy)+' L'+f1(cx+R)+','+f1(cy)+' A'+R+','+R+' 0 '+(t>180?1:0)+' 0 '+f1(ex)+','+f1(ey)+' Z" '+SVGS+'/>'+svgL(cx+R,cy,ex,ey,SVGD);
+    let body=full?ell(cx,cy,R,R)+svgL(cx,cy,cx+R,cy):'<path d="M'+f1(cx)+','+f1(cy)+' L'+f1(cx+R)+','+f1(cy)+' A'+R+','+R+' 0 '+(t>180?1:0)+' 0 '+f1(ex)+','+f1(ey)+' Z" '+SVGS+'/>'+(Math.abs(t-180)<1e-9?'':svgL(cx+R,cy,ex,ey,SVGD));
     const rs=Math.min(18,R/3); if(!full) body+='<path d="M'+f1(cx+rs)+','+f1(cy)+' A'+rs+','+rs+' 0 '+(t>180?1:0)+' 0 '+f1(cx+rs*Math.cos(th))+','+f1(cy-rs*Math.sin(th))+'" fill="none" stroke="currentColor" stroke-width="1"/>';
-    const la=th/2, lr=t<90?R+8:rs+16; body+=dot(cx,cy)+svgT(cx+R/2,cy+15,'r = '+g8(r),'middle')+svgT(cx+lr*Math.cos(la),cy-lr*Math.sin(la)+4,'θ = '+g8(t)+'°',Math.cos(la)<-0.3?'end':'start');
+    const la=th/2, lr=R+10, cl=Math.cos(la), sl=Math.sin(la); /* θ label just outside the arc, on the bisector; r label below the first radius, or above it when the second radius runs below */
+    if(full) body+=ell(cx,cy,rs,rs,'fill="none" stroke="currentColor" stroke-width="1"');
+    body+=dot(cx,cy)+svgT(cx+R/2,t>270&&!full?cy-6:cy+15,'r = '+g8(r),'middle')+svgT(cx+lr*cl,cy-lr*sl+4+(sl<-0.7?8:sl>0.7?-2:0),'θ = '+g8(t)+'°',cl<-0.3?'end':cl>0.3?'start':'middle');
     return svgWrap(W,H,body,'Sector'); },
   rect({w,h}){ const f=fitDims([w,h]), sc=Math.min(220/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, x=20, y=16;
     const body='<rect x="'+x+'" y="'+y+'" width="'+f1(dw)+'" height="'+f1(dh)+'" '+SVGS+'/>'+svgL(x,y+dh,x+dw,y,SVGD)+svgT(x+dw/2,y+dh+16,'w = '+g8(w),'middle')+svgT(x+dw+7,y+dh/2+4,'h = '+g8(h));
-    return svgWrap(dw+110,dh+(f.stretched?50:36),body,'Rectangle',f.stretched); },
+    return svgWrap(dw+40,dh+36,body,'Rectangle',f.stretched); },
   poly({n,s}){ const R=70, cx=110, cy=88, V=[], m=Math.min(n,360); /* beyond 360 sides the corners can't be told apart */ for(let k=0;k<m;k++){ const a=Math.PI/2+Math.PI/m+2*Math.PI*k/m; V.push([cx+R*Math.cos(a),cy+R*Math.sin(a)]); }
     const by=cy+R*Math.cos(Math.PI/m);
     const body='<polygon points="'+V.map(p=>f1(p[0])+','+f1(p[1])).join(' ')+'" '+SVGS+'/>'+dot(cx,cy)+svgL(cx,cy,cx,by,SVGD)+svgT(cx,by+16,'s = '+g8(s),'middle')+svgT(cx,cy-8,'n = '+n,'middle');
     return svgWrap(220,by+24,body,'Regular polygon with '+n+' sides'); },
-  sphere({r}){ const R=70,cx=95,cy=82,ry=18; return svgWrap(190,166,ell(cx,cy,R,R)+ellHalf(cx,cy,R,ry,true)+ellHalf(cx,cy,R,ry,false)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+svgT(cx+R/2,cy-21,'r = '+g8(r),'middle'),'Sphere'); },
+  sphere({r}){ const R=70,cx=95,cy=82,ry=18; return svgWrap(190,166,ell(cx,cy,R,R)+ellHalf(cx,cy,R,ry,true)+ellHalf(cx,cy,R,ry,false)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+rLab(cx,cy-21,R,'r = '+g8(r)),'Sphere'); },
   cyl({r,h}){ const f=fitDims([2*r,h]), sc=Math.min(150/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, rx=dw/2, ry=Math.min(16,rx*.3), cx=20+rx, ty=22+ry, by=ty+dh;
     const body=ell(cx,ty,rx,ry)+svgL(cx-rx,ty,cx-rx,by)+svgL(cx+rx,ty,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+dot(cx,ty)+svgL(cx,ty,cx+rx,ty)+svgT(cx+rx/2,ty-ry-5,'r = '+g8(r),'middle')+dimV(cx+rx+14,ty,by,'h = '+g8(h));
-    return svgWrap(dw+130,dh+2*ry+(f.stretched?54:38),body,'Cylinder',f.stretched); },
+    return svgWrap(dw+60,dh+2*ry+38,body,'Cylinder',f.stretched); },
   cone({r,h}){ const f=fitDims([2*r,h]), sc=Math.min(150/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, rx=dw/2, ry=Math.min(16,rx*.3), cx=20+rx, ay=16, by=ay+dh;
     const body=svgL(cx,ay,cx-rx,by)+svgL(cx,ay,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+svgL(cx,ay,cx,by,SVGD)+dot(cx,by)+svgL(cx,by,cx+rx,by,SVGD)+svgT(cx+rx/2,by+ry+14,'r = '+g8(r),'middle')+dimV(cx+rx+14,ay,by,'h = '+g8(h));
-    return svgWrap(dw+130,dh+ry+(f.stretched?54:38),body,'Cone',f.stretched); },
+    return svgWrap(dw+60,dh+ry+38,body,'Cone',f.stretched); },
   box({l,w,h}){ const f=fitDims([l,w,h]), [L,Wd,Hd]=f.d, k=.5, cs=Math.cos(Math.PI/6), sn=Math.sin(Math.PI/6), sc=Math.min(190/(L+k*Wd*cs),130/(Hd+k*Wd*sn));
-    const dl=L*sc, dh=Hd*sc, dx=k*Wd*sc*cs, dy=k*Wd*sc*sn, x=95, y=16+dy;
+    const dl=L*sc, dh=Hd*sc, dx=k*Wd*sc*cs, dy=k*Wd*sc*sn, x=20, y=16+dy;
     const F=[[x,y],[x+dl,y],[x+dl,y+dh],[x,y+dh]], B=F.map(([a,b])=>[a+dx,b-dy]), pl=q=>q.map(p=>f1(p[0])+','+f1(p[1])).join(' ');
     let body='<polygon points="'+pl(F)+'" '+SVGS+'/>'+'<polyline points="'+pl([F[0],B[0],B[1],B[2],F[2]])+'" '+SVGS+'/>'+svgL(F[1][0],F[1][1],B[1][0],B[1][1]);
     body+=svgL(F[3][0],F[3][1],B[3][0],B[3][1],SVGD)+svgL(B[3][0],B[3][1],B[0][0],B[0][1],SVGD)+svgL(B[3][0],B[3][1],B[2][0],B[2][1],SVGD);
-    body+=svgT(x+dl/2,y+dh+16,'l = '+g8(l),'middle')+svgT(x-7,y+dh/2+4,'h = '+g8(h),'end')+svgT((F[2][0]+B[2][0])/2+8,(F[2][1]+B[2][1])/2+10,'w = '+g8(w));
-    return svgWrap(x+dl+dx+100,dh+dy+(f.stretched?50:36),body,'Cuboid',f.stretched); }
+    body+=svgT(x+dl/2,y+dh+16,'l = '+g8(l),'middle')+svgT(x-7,y+dh/2+4,'h = '+g8(h),'end')+svgT(Math.max((F[2][0]+B[2][0])/2+8,x+dl/2+txtW('l = '+g8(l))/2+10),(F[2][1]+B[2][1])/2+10,'w = '+g8(w));
+    return svgWrap(x+dl+dx+20,dh+dy+36,body,'Cuboid',f.stretched); }
 };
 const runGeo=guard('geo',()=>{
   const def=GEO[SV.g.shape], raw=SV.g.vals[SV.g.shape]||{}, v={}; let n=0;
   for(const [k,label] of def.fields){ const t=String(raw[k]||'').trim(); if(!t) continue; const x=geoNum(t);
-    if(Number.isNaN(x)) throw new SolveError(label+': enter a number, such as 2.5 or 3/4.');
+    if(Number.isNaN(x)) throw new SolveError(label+': enter a number, such as 2.5, 3/4 or 1 1/2.');
     if(x<=0) throw new SolveError(label+' must be a positive number.');
     if(!Number.isFinite(x)) throw new SolveError(label+' is too large.'+(k==='n'?'':' Use a value between 10⁻¹⁰⁰ and 10¹⁰⁰, for example by changing the units.'));
     if(!/°/.test(label)&&k!=='n'&&(x<GEO_MIN||x>GEO_MAX)) throw new SolveError(label+' is too '+(x<GEO_MIN?'small':'large')+'. Use a value between 10⁻¹⁰⁰ and 10¹⁰⁰, for example by changing the units.');
     v[k]=x; n++; }
   if(n!==def.need) throw new SolveError(def.hint+(n>def.need?' Clear the extra value'+(n-def.need>1?'s':'')+'.':''));
   const r=def.run(v);
-  if(r.out.some(row=>!Number.isFinite(row[1])||row[1]<=0)) throw new SolveError('Some results are too large or too small for the calculator to hold. Try values closer to 1, for example by changing the units.');
+  if(r.out.some(row=>!Number.isFinite(row[1])||row[1]<0||(row[1]===0&&!row[3]))) /* row[3]: 0 is a real answer (a full circle's chord) */ throw new SolveError('Some results are too large or too small for the calculator to hold. Try values closer to 1, for example by changing the units.');
   return {blocks:[{title:'Results',table:r.out,svg:r.tri?triSvg(r.tri,r.triNames,r.triOpt):r.fig&&FIG[SV.g.shape]?FIG[SV.g.shape](r.fig):null}],steps:r.steps.map(s=>({label:s}))};
 });
 

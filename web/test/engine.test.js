@@ -124,5 +124,13 @@ check('triangle sides message gives the numbers', geoErr('tri', { a: 1, b: 2, c:
 check('geometry input: numbers and fractions', ['2.5', '−4', '3/4', '1e3', ' 7 ', '.5'].map(Sv.geoNum), [2.5, -4, 0.75, 1000, 7, 0.5]);
 check('geometry input: junk refused, not half-read', ['3abc', '1,5', '3/4/5', '−', 'abc', ''].map(Sv.geoNum).map(Number.isNaN), [true, true, true, true, true, true]);
 
+// fixes from the Gemini review (Dec 2026)
+check('full-circle sector: chord is exactly 0', outOf(Sv.GEO.sector.run({ r: 5, t: 360 }), 'Chord length'), 0);
+check('geometry input: mixed numbers and spaced fractions', ['1 1/2', '−1 1/2', '3 / 4', '11/2'].map(Sv.geoNum), [1.5, -1.5, 0.75, 5.5]);
+check('geometry input: spaces never merge numbers', ['1 000', '2 3'].map(Sv.geoNum).map(Number.isNaN), [true, true]);
+check('geometry input: dividing by zero is named', (() => { try { Sv.geoNum('3/0'); return 'ok'; } catch (e) { return e.message; } })(), m => /0 underneath/.test(m));
+check('obtuse angle not between the sides: needs the longest side', geoErr('tri', { a: 4.5, b: 5, A: 120 }), m => /longer than b \(5\)/.test(m));
+check('obtuse angle not between the sides: valid case still solves', Sv.GEO.tri.run({ a: 6, b: 5, A: 120 }).out[5][1], near(180 - 120 - Math.asin(5 * Math.sin(Math.PI * 2 / 3) / 6) * 180 / Math.PI));
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
