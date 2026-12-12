@@ -377,7 +377,7 @@ const GEO={
     run(v){ const st=[]; let {a,b,c}=v;
       if(c===undefined){ c=Math.hypot(a,b); st.push('c² = a² + b²','c = √('+g8(a)+'² + '+g8(b)+'²) = √'+g8(a*a+b*b)+' = '+g8(c)); }
       else{ const k=a===undefined?b:a, nm=a===undefined?'a':'b'; if(c<=k) throw new SolveError('The hypotenuse c ('+g8(c)+') must be longer than leg '+(nm==='a'?'b':'a')+' ('+g8(k)+'), because it is the longest side of a right-angled triangle.'); const x=Math.sqrt((c-k)*(c+k));
-        st.push(nm+'² = c² − '+(nm==='a'?'b':'a')+'²',nm+' = √('+g8(c)+'² − '+g8(k)+'²) = √'+g8(c*c-k*k)+' = '+g8(x)); if(a===undefined) a=x; else b=x; }
+        st.push(nm+'² = c² − '+(nm==='a'?'b':'a')+'²',nm+' = √((c − '+(nm==='a'?'b':'a')+')(c + '+(nm==='a'?'b':'a')+')) = √('+g8(c-k)+' × '+g8(c+k)+') = '+g8(x)); if(a===undefined) a=x; else b=x; }
       st.push('Area = ½·a·b = '+g8(a*b/2),'Perimeter = a + b + c = '+g8(a+b+c));
       return {out:[['a',a],['b',b],['c',c],['Area',a*b/2],['Perimeter',a+b+c],['Angle opposite a',deg(Math.atan2(a,b)),'°'],['Angle opposite b',deg(Math.atan2(b,a)),'°']],steps:st,tri:[a,b,c]}; }},
   tri:{name:'Triangle solver',hint:'Enter three values, at least one of them a side. Side a is opposite angle A, and so on. Angles are in degrees.',fields:[['a','Side a'],['b','Side b'],['c','Side c'],['A','Angle A (°)'],['B','Angle B (°)'],['C','Angle C (°)']],need:3,
@@ -395,7 +395,7 @@ const GEO={
         if(ai===si){
           const [j,k]=[0,1,2].filter(x=>x!==si); s[si]=Math.hypot(s[j]-s[k],2*Math.sqrt(s[j]*s[k])*Math.sin(rad(an[ai])/2)); // same as the cosine rule, accurate for small angles
           st.push('Two sides and the angle between them: cosine rule, '+S3[si]+'² = '+S3[j]+'² + '+S3[k]+'² − 2·'+S3[j]+'·'+S3[k]+'·cos '+A3[si],S3[si]+' = '+g8(s[si]));
-          an[j]=cosA(j); an[k]=180-an[ai]-an[j]; st.push('Cosine rule again: '+A3[j]+' = '+g8(an[j])+'°','Angles add to 180°: '+A3[k]+' = '+g8(an[k])+'°');
+          an[j]=deg(Math.atan2(s[j]*Math.sin(rad(an[ai])),s[k]-s[j]*Math.cos(rad(an[ai])))); an[k]=180-an[ai]-an[j]; st.push('tan '+A3[j]+' = '+S3[j]+'·sin '+A3[si]+' / ('+S3[k]+' − '+S3[j]+'·cos '+A3[si]+'), so '+A3[j]+' = '+g8(an[j])+'°','Angles add to 180°: '+A3[k]+' = '+g8(an[k])+'°');
         }else{
           const o=[0,1,2].find(x=>x!==ai&&x!==si), sn=s[o]*Math.sin(rad(an[ai]))/s[ai];
           if(an[ai]>=90&&s[ai]<=s[o]) throw new SolveError('No triangle fits these values: angle '+A3[ai]+' is '+g8(an[ai])+'°, so it is the largest angle and side '+S3[ai]+' opposite it must be the longest side. It has to be longer than '+S3[o]+' ('+g8(s[o])+').');
@@ -454,7 +454,85 @@ const GEO={
   box:{name:'Cuboid',hint:'Enter the length, width and height.',fields:[['l','Length'],['w','Width'],['h','Height']],need:3,
     run(v){ const {l,w,h}=v, V0=l*w*h, T=2*(l*w+l*h+w*h), d=Math.hypot(l,w,h); return {out:[['Volume',V0],['Surface area',T],['Space diagonal',d]],steps:['Volume = l·w·h = '+g8(V0),'Surface area = 2(lw + lh + wh) = '+g8(T),'Space diagonal = √(l² + w² + h²) = '+g8(d)],fig:{l,w,h}}; }}
 };
-if(typeof module!=='undefined') module.exports={casStr,parseCAS,astStr,P,casRow,D,sameFn,evalAst,intRule,splitConst,rref,fdet,parseCell,fr,fstr,GEO,geoNum,triAngle,A,listOf,splitTop,fmulM,identF,frow};
+/* geometry drawings: every shape is drawn to scale unless one dimension is so much larger than another
+   that the drawing would be unreadable; then it is stretched and labelled "Not to scale". */
+const SVGS='fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"', SVGD='fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity=".6"';
+const f1=v=>(+v).toFixed(1), txtW=t=>t.length*6.4+2; // label width estimate at 11px
+const svgT=(x,y,t,an)=>'<text x="'+f1(x)+'" y="'+f1(y)+'"'+(an?' text-anchor="'+an+'"':'')+'>'+t+'</text>';
+const svgL=(x1,y1,x2,y2,a)=>'<line x1="'+f1(x1)+'" y1="'+f1(y1)+'" x2="'+f1(x2)+'" y2="'+f1(y2)+'" '+(a||SVGS)+'/>';
+/* Wraps a drawing whose shapes lie within 0…W × 0…H, then widens the picture so no label is cut off at an edge. */
+function svgWrap(W,H,body,label,stretched){
+  let x0=0, y0=0, x1=W, y1=H; const re=/<text x="([^"]+)" y="([^"]+)"(?: text-anchor="([^"]+)")?>([^<]*)<\/text>/g; let m;
+  while((m=re.exec(body))){ const x=+m[1], y=+m[2], w=txtW(m[4]), a=m[3]==='middle'?x-w/2:m[3]==='end'?x-w:x; x0=Math.min(x0,a-4); x1=Math.max(x1,a+w+4); y0=Math.min(y0,y-12); y1=Math.max(y1,y+5); }
+  if(stretched){ body+=svgT((x0+x1)/2,y1+12,'Not to scale','middle'); y1+=16; }
+  x0=Math.floor(x0); y0=Math.floor(y0); W=Math.ceil(x1-x0); H=Math.ceil(y1-y0);
+  return '<svg viewBox="'+x0+' '+y0+' '+W+' '+H+'" width="'+W+'" role="img" aria-label="'+label+(stretched?', not to scale':', drawn to scale')+'">'+body+'</svg>';
+}
+/* Squash extreme proportions: no drawn dimension is less than a sixth of the largest. */
+function fitDims(vals){ const m=Math.max(...vals), out=vals.map(x=>Math.max(x,m/6)); return {d:out,stretched:out.some((x,i)=>x!==vals[i])}; }
+/* Vertical dimension line with end ticks and a label to its right. */
+const dimV=(x,y1,y2,t)=>svgL(x,y1,x,y2,'stroke="currentColor" stroke-width="1" opacity=".7"')+svgL(x-4,y1,x+4,y1,'stroke="currentColor" stroke-width="1" opacity=".7"')+svgL(x-4,y2,x+4,y2,'stroke="currentColor" stroke-width="1" opacity=".7"')+svgT(x+7,(y1+y2)/2+4,t);
+const ell=(cx,cy,rx,ry,a)=>'<ellipse cx="'+f1(cx)+'" cy="'+f1(cy)+'" rx="'+f1(rx)+'" ry="'+f1(ry)+'" '+(a||SVGS)+'/>';
+/* Half an ellipse: front (lower) half solid, back (upper) half dashed. */
+const ellHalf=(cx,cy,rx,ry,front)=>'<path d="M'+f1(cx-rx)+','+f1(cy)+' A'+f1(rx)+','+f1(ry)+' 0 0 '+(front?0:1)+' '+f1(cx+rx)+','+f1(cy)+'" '+(front?SVGS:SVGD)+'/>';
+const dot=(x,y)=>'<circle cx="'+f1(x)+'" cy="'+f1(y)+'" r="2" fill="currentColor"/>';
+function triSvg(s,nm,opt){
+  nm=nm||['a','b','c']; opt=opt||{};
+  const [a,b,c]=s, m=Math.max(a,b,c), [p,q,r]=[a/m,b/m,c/m], x=(q*q+r*r-p*p)/(2*r), y=Math.sqrt(Math.max(0,q*q-x*x)), w=Math.max(r,x)-Math.min(0,x), sc=Math.min(260/w,150/(y||1)), lift=y*sc<50?10:0, ox=30-Math.min(0,x)*sc, oy=24+lift+y*sc; // lift: raise side labels clear of a flat triangle's sides
+  const P=[[0,0],[r,0],[x,y]].map(([px,py])=>[ox+px*sc,oy-py*sc]), pt=q=>f1(q[0])+','+f1(q[1]);
+  let body='<polygon points="'+P.map(pt).join(' ')+'" '+SVGS+'/>';
+  // right-angle marks
+  [0,1,2].forEach(i=>{ const p=P[i], u=P[(i+1)%3], v=P[(i+2)%3], ux=u[0]-p[0], uy=u[1]-p[1], vx=v[0]-p[0], vy=v[1]-p[1], lu=Math.hypot(ux,uy), lv=Math.hypot(vx,vy);
+    if(lu&&lv&&Math.abs(ux*vx+uy*vy)<1e-6*lu*lv){ const k=Math.min(10,lu/3,lv/3), q1=[p[0]+ux/lu*k,p[1]+uy/lu*k], q2=[p[0]+vx/lv*k,p[1]+vy/lv*k], q3=[q1[0]+vx/lv*k,q1[1]+vy/lv*k];
+      body+='<polyline points="'+pt(q1)+' '+pt(q3)+' '+pt(q2)+'" fill="none" stroke="currentColor" stroke-width="1"/>'; } });
+  if(opt.vertices){ body+=svgT(P[0][0]-6,P[0][1]+4,'A','end')+svgT(P[1][0]+6,P[1][1]+4,'B')+svgT(P[2][0],P[2][1]-7,'C','middle'); }
+  const la=nm[0]+' = '+g8(a), lb=nm[1]+' = '+g8(b), lc=nm[2]+' = '+g8(c), ax=ox+(x+r)/2*sc+8, bx=ox+x/2*sc-8, my=oy-y*sc/2-lift;
+  body+=svgT(ox+r*sc/2,oy+16,lc,'middle')+svgT(ax,my,la)+svgT(bx,my,lb,'end');
+  // Track how far the labels reach so none is cut off at the edges.
+  let minX=Math.min(P[0][0],P[2][0],bx-txtW(lb),ox+r*sc/2-txtW(lc)/2, opt.vertices?P[0][0]-6-txtW('A'):Infinity), maxX=Math.max(P[1][0],P[2][0],ax+txtW(la),ox+r*sc/2+txtW(lc)/2, opt.vertices?P[1][0]+6+txtW('B'):-Infinity);
+  if(opt.height){ const foot=[P[2][0],P[0][1]], ly=(P[2][1]+3*foot[1])/4, room=(P[1][0]-P[0][0])/2*(ly-P[2][1])/(foot[1]-P[2][1]||1);
+    body+=svgL(P[2][0],P[2][1],foot[0],foot[1],SVGD);
+    if(5+txtW(opt.height)+4<room&&foot[1]-P[2][1]>36) body+=svgT(P[2][0]+5,ly+4,opt.height);
+    else { const dx=Math.max(P[1][0],ax+txtW(la))+12; body+=dimV(dx,P[2][1],foot[1],opt.height); maxX=Math.max(maxX,dx+7+txtW(opt.height)); } }
+  void minX; return svgWrap(Math.max(P[0][0],P[1][0],P[2][0])+8,y*sc+48+lift,body,'Triangle');
+}
+/* Radius label: centred on the radius when it fits inside the circle, otherwise just outside, to the right. */
+const rLab=(cx,y,R,t)=>txtW(t)<R-12?svgT(cx+R/2,y,t,'middle'):svgT(cx+R+6,y+10,t);
+const FIG={
+  circle({r}){ const R=70,cx=95,cy=85; return svgWrap(190,170,ell(cx,cy,R,R)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+rLab(cx,cy-6,R,'r = '+g8(r)),'Circle'); },
+  sector({r,t}){
+    const R=80, th=rad(t), full=t>=360-1e-9, pts=[[0,0]]; for(let k=0;k<=48;k++){ const a=th*k/48; pts.push([R*Math.cos(a),-R*Math.sin(a)]); }
+    const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys), cx=40-x0, cy=26-y0, W=Math.max(...xs)-x0+80, H=Math.max(...ys)-y0+52;
+    const ex=cx+R*Math.cos(th), ey=cy-R*Math.sin(th);
+    let body=full?ell(cx,cy,R,R)+svgL(cx,cy,cx+R,cy):'<path d="M'+f1(cx)+','+f1(cy)+' L'+f1(cx+R)+','+f1(cy)+' A'+R+','+R+' 0 '+(t>180?1:0)+' 0 '+f1(ex)+','+f1(ey)+' Z" '+SVGS+'/>'+(Math.abs(t-180)<1e-9?'':svgL(cx+R,cy,ex,ey,SVGD));
+    const rs=Math.min(18,R/3); if(!full) body+='<path d="M'+f1(cx+rs)+','+f1(cy)+' A'+rs+','+rs+' 0 '+(t>180?1:0)+' 0 '+f1(cx+rs*Math.cos(th))+','+f1(cy-rs*Math.sin(th))+'" fill="none" stroke="currentColor" stroke-width="1"/>';
+    const la=th/2, lr=R+10, cl=Math.cos(la), sl=Math.sin(la); /* θ label just outside the arc, on the bisector; r label below the first radius, or above it when the second radius runs below */
+    if(full) body+=ell(cx,cy,rs,rs,'fill="none" stroke="currentColor" stroke-width="1"');
+    body+=dot(cx,cy)+svgT(cx+R/2,t>270&&!full?cy-6:cy+15,'r = '+g8(r),'middle')+svgT(cx+lr*cl,cy-lr*sl+4+(sl<-0.7?8:sl>0.7?-2:0),'θ = '+g8(t)+'°',cl<-0.3?'end':cl>0.3?'start':'middle');
+    return svgWrap(W,H,body,'Sector'); },
+  rect({w,h}){ const f=fitDims([w,h]), sc=Math.min(220/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, x=20, y=16;
+    const body='<rect x="'+x+'" y="'+y+'" width="'+f1(dw)+'" height="'+f1(dh)+'" '+SVGS+'/>'+svgL(x,y+dh,x+dw,y,SVGD)+svgT(x+dw/2,y+dh+16,'w = '+g8(w),'middle')+svgT(x+dw+7,y+dh/2+4,'h = '+g8(h));
+    return svgWrap(dw+40,dh+36,body,'Rectangle',f.stretched); },
+  poly({n,s}){ const R=70, cx=110, cy=88, V=[], m=Math.min(n,360); /* beyond 360 sides the corners can't be told apart */ for(let k=0;k<m;k++){ const a=Math.PI/2+Math.PI/m+2*Math.PI*k/m; V.push([cx+R*Math.cos(a),cy+R*Math.sin(a)]); }
+    const by=cy+R*Math.cos(Math.PI/m);
+    const body='<polygon points="'+V.map(p=>f1(p[0])+','+f1(p[1])).join(' ')+'" '+SVGS+'/>'+dot(cx,cy)+svgL(cx,cy,cx,by,SVGD)+svgT(cx,by+16,'s = '+g8(s),'middle')+svgT(cx,cy-8,'n = '+n,'middle');
+    return svgWrap(220,by+24,body,'Regular polygon with '+n+' sides'); },
+  sphere({r}){ const R=70,cx=95,cy=82,ry=18; return svgWrap(190,166,ell(cx,cy,R,R)+ellHalf(cx,cy,R,ry,true)+ellHalf(cx,cy,R,ry,false)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+rLab(cx,cy-21,R,'r = '+g8(r)),'Sphere'); },
+  cyl({r,h}){ const f=fitDims([2*r,h]), sc=Math.min(150/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, rx=dw/2, ry=Math.min(16,rx*.3), cx=20+rx, ty=22+ry, by=ty+dh;
+    const body=ell(cx,ty,rx,ry)+svgL(cx-rx,ty,cx-rx,by)+svgL(cx+rx,ty,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+dot(cx,ty)+svgL(cx,ty,cx+rx,ty)+svgT(cx+rx/2,ty-ry-5,'r = '+g8(r),'middle')+dimV(cx+rx+14,ty,by,'h = '+g8(h));
+    return svgWrap(dw+60,dh+2*ry+38,body,'Cylinder',f.stretched); },
+  cone({r,h,l}){ const f=fitDims([2*r,h]), sc=Math.min(150/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, rx=dw/2, ry=Math.min(16,rx*.3), cx=20+rx, ay=16, by=ay+dh;
+    const body=svgL(cx,ay,cx-rx,by)+svgL(cx,ay,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+svgL(cx,ay,cx,by,SVGD)+dot(cx,by)+svgL(cx,by,cx+rx,by,SVGD)+svgT(cx+rx/2,by+ry+14,'r = '+g8(r),'middle')+dimV(cx+rx+14,ay,by,'h = '+g8(h))+(l?svgT(cx-rx/2-6,(ay+by)/2,'l = '+g8(l),'end'):'');
+    return svgWrap(dw+60,dh+ry+38,body,'Cone',f.stretched); },
+  box({l,w,h}){ const f=fitDims([l,w,h]), [L,Wd,Hd]=f.d, k=.5, cs=Math.cos(Math.PI/6), sn=Math.sin(Math.PI/6), sc=Math.min(190/(L+k*Wd*cs),130/(Hd+k*Wd*sn));
+    const dl=L*sc, dh=Hd*sc, dx=k*Wd*sc*cs, dy=k*Wd*sc*sn, x=20, y=16+dy;
+    const F=[[x,y],[x+dl,y],[x+dl,y+dh],[x,y+dh]], B=F.map(([a,b])=>[a+dx,b-dy]), pl=q=>q.map(p=>f1(p[0])+','+f1(p[1])).join(' ');
+    let body='<polygon points="'+pl(F)+'" '+SVGS+'/>'+'<polyline points="'+pl([F[0],B[0],B[1],B[2],F[2]])+'" '+SVGS+'/>'+svgL(F[1][0],F[1][1],B[1][0],B[1][1]);
+    body+=svgL(F[3][0],F[3][1],B[3][0],B[3][1],SVGD)+svgL(B[3][0],B[3][1],B[0][0],B[0][1],SVGD)+svgL(B[3][0],B[3][1],B[2][0],B[2][1],SVGD);
+    body+=svgT(x+dl/2,y+dh+16,'l = '+g8(l),'middle')+svgT(x-7,y+dh/2+4,'h = '+g8(h),'end')+svgT(Math.max((F[2][0]+B[2][0])/2+8,x+dl/2+txtW('l = '+g8(l))/2+10),(F[2][1]+B[2][1])/2+10,'w = '+g8(w));
+    return svgWrap(x+dl+dx+20,dh+dy+36,body,'Cuboid',f.stretched); }
+};
+if(typeof module!=='undefined') module.exports={casStr,parseCAS,astStr,P,casRow,D,sameFn,evalAst,intRule,splitConst,rref,fdet,parseCell,fr,fstr,GEO,geoNum,triAngle,triSvg,FIG,svgWrap,A,listOf,splitTop,fmulM,identF,frow};
 
 /*UI*/
 if(typeof document!=='undefined'){
@@ -463,7 +541,7 @@ const SV={tool:'deriv',
   i:{row:[C('x'),C('e'),{t:'pow',a:[C('x')]}],lo:[],hi:[],v:'x'},
   a:{row:[C('x'),{t:'pow',a:[C('2')]},C('−'),C('5'),C('x'),C('+'),C('6'),C('='),C('0')],v:'x'},
   m:{r:3,c:3,A:[['2','1','−1'],['−3','−1','2'],['−2','1','2']],br:3,bc:1,B:[['8'],['−11'],['−3']]},
-  g:{shape:'tri',vals:{tri:{a:'3',b:'4',c:'5'},pyth:{a:'3',b:'4'},circle:{r:'2'}}},
+  g:{shape:'tri',vals:{tri:{a:'3',b:'4',c:'5'},pyth:{a:'3',b:'4'},iso:{a:'5',b:'6'},circle:{r:'2'},sector:{r:'3',t:'60'},rect:{w:'4',h:'3'},poly:{n:'6',s:'2'},sphere:{r:'3'},cyl:{r:'2',h:'5'},cone:{r:'3',h:'4'},box:{l:'4',w:'3',h:'2'}}},
   out:{}
 };
 const TOOLS=[['deriv','Derivative'],['integ','Integral'],['alg','Algebra'],['mat','Matrix'],['geo','Geometry']];
@@ -779,84 +857,6 @@ function runMat(op){ return guard('mat',()=>{
   }
 }); }
 
-/* geometry drawings: every shape is drawn to scale unless one dimension is so much larger than another
-   that the drawing would be unreadable; then it is stretched and labelled "Not to scale". */
-const SVGS='fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"', SVGD='fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity=".6"';
-const f1=v=>(+v).toFixed(1), txtW=t=>t.length*6.4+2; // label width estimate at 11px
-const svgT=(x,y,t,an)=>'<text x="'+f1(x)+'" y="'+f1(y)+'"'+(an?' text-anchor="'+an+'"':'')+'>'+t+'</text>';
-const svgL=(x1,y1,x2,y2,a)=>'<line x1="'+f1(x1)+'" y1="'+f1(y1)+'" x2="'+f1(x2)+'" y2="'+f1(y2)+'" '+(a||SVGS)+'/>';
-/* Wraps a drawing whose shapes lie within 0…W × 0…H, then widens the picture so no label is cut off at an edge. */
-function svgWrap(W,H,body,label,stretched){
-  let x0=0, y0=0, x1=W, y1=H; const re=/<text x="([^"]+)" y="([^"]+)"(?: text-anchor="([^"]+)")?>([^<]*)<\/text>/g; let m;
-  while((m=re.exec(body))){ const x=+m[1], y=+m[2], w=txtW(m[4]), a=m[3]==='middle'?x-w/2:m[3]==='end'?x-w:x; x0=Math.min(x0,a-4); x1=Math.max(x1,a+w+4); y0=Math.min(y0,y-12); y1=Math.max(y1,y+5); }
-  if(stretched){ body+=svgT((x0+x1)/2,y1+12,'Not to scale','middle'); y1+=16; }
-  x0=Math.floor(x0); y0=Math.floor(y0); W=Math.ceil(x1-x0); H=Math.ceil(y1-y0);
-  return '<svg viewBox="'+x0+' '+y0+' '+W+' '+H+'" width="'+W+'" role="img" aria-label="'+label+(stretched?', not to scale':', drawn to scale')+'">'+body+'</svg>';
-}
-/* Squash extreme proportions: no drawn dimension is less than a sixth of the largest. */
-function fitDims(vals){ const m=Math.max(...vals), out=vals.map(x=>Math.max(x,m/6)); return {d:out,stretched:out.some((x,i)=>x!==vals[i])}; }
-/* Vertical dimension line with end ticks and a label to its right. */
-const dimV=(x,y1,y2,t)=>svgL(x,y1,x,y2,'stroke="currentColor" stroke-width="1" opacity=".7"')+svgL(x-4,y1,x+4,y1,'stroke="currentColor" stroke-width="1" opacity=".7"')+svgL(x-4,y2,x+4,y2,'stroke="currentColor" stroke-width="1" opacity=".7"')+svgT(x+7,(y1+y2)/2+4,t);
-const ell=(cx,cy,rx,ry,a)=>'<ellipse cx="'+f1(cx)+'" cy="'+f1(cy)+'" rx="'+f1(rx)+'" ry="'+f1(ry)+'" '+(a||SVGS)+'/>';
-/* Half an ellipse: front (lower) half solid, back (upper) half dashed. */
-const ellHalf=(cx,cy,rx,ry,front)=>'<path d="M'+f1(cx-rx)+','+f1(cy)+' A'+f1(rx)+','+f1(ry)+' 0 0 '+(front?0:1)+' '+f1(cx+rx)+','+f1(cy)+'" '+(front?SVGS:SVGD)+'/>';
-const dot=(x,y)=>'<circle cx="'+f1(x)+'" cy="'+f1(y)+'" r="2" fill="currentColor"/>';
-function triSvg(s,nm,opt){
-  nm=nm||['a','b','c']; opt=opt||{};
-  const [a,b,c]=s, m=Math.max(a,b,c), [p,q,r]=[a/m,b/m,c/m], x=(q*q+r*r-p*p)/(2*r), y=Math.sqrt(Math.max(0,q*q-x*x)), w=Math.max(r,x)-Math.min(0,x), sc=Math.min(260/w,150/(y||1)), lift=y*sc<50?10:0, ox=30-Math.min(0,x)*sc, oy=24+lift+y*sc; // lift: raise side labels clear of a flat triangle's sides
-  const P=[[0,0],[r,0],[x,y]].map(([px,py])=>[ox+px*sc,oy-py*sc]), pt=q=>f1(q[0])+','+f1(q[1]);
-  let body='<polygon points="'+P.map(pt).join(' ')+'" '+SVGS+'/>';
-  // right-angle marks
-  [0,1,2].forEach(i=>{ const p=P[i], u=P[(i+1)%3], v=P[(i+2)%3], ux=u[0]-p[0], uy=u[1]-p[1], vx=v[0]-p[0], vy=v[1]-p[1], lu=Math.hypot(ux,uy), lv=Math.hypot(vx,vy);
-    if(lu&&lv&&Math.abs(ux*vx+uy*vy)<1e-6*lu*lv){ const k=Math.min(10,lu/3,lv/3), q1=[p[0]+ux/lu*k,p[1]+uy/lu*k], q2=[p[0]+vx/lv*k,p[1]+vy/lv*k], q3=[q1[0]+vx/lv*k,q1[1]+vy/lv*k];
-      body+='<polyline points="'+pt(q1)+' '+pt(q3)+' '+pt(q2)+'" fill="none" stroke="currentColor" stroke-width="1"/>'; } });
-  if(opt.vertices){ body+=svgT(P[0][0]-6,P[0][1]+4,'A','end')+svgT(P[1][0]+6,P[1][1]+4,'B')+svgT(P[2][0],P[2][1]-7,'C','middle'); }
-  const la=nm[0]+' = '+g8(a), lb=nm[1]+' = '+g8(b), lc=nm[2]+' = '+g8(c), ax=ox+(x+r)/2*sc+8, bx=ox+x/2*sc-8, my=oy-y*sc/2-lift;
-  body+=svgT(ox+r*sc/2,oy+16,lc,'middle')+svgT(ax,my,la)+svgT(bx,my,lb,'end');
-  // Track how far the labels reach so none is cut off at the edges.
-  let minX=Math.min(P[0][0],P[2][0],bx-txtW(lb),ox+r*sc/2-txtW(lc)/2, opt.vertices?P[0][0]-6-txtW('A'):Infinity), maxX=Math.max(P[1][0],P[2][0],ax+txtW(la),ox+r*sc/2+txtW(lc)/2, opt.vertices?P[1][0]+6+txtW('B'):-Infinity);
-  if(opt.height){ const foot=[P[2][0],P[0][1]], ly=(P[2][1]+3*foot[1])/4, room=(P[1][0]-P[0][0])/2*(ly-P[2][1])/(foot[1]-P[2][1]||1);
-    body+=svgL(P[2][0],P[2][1],foot[0],foot[1],SVGD);
-    if(5+txtW(opt.height)+4<room&&foot[1]-P[2][1]>36) body+=svgT(P[2][0]+5,ly+4,opt.height);
-    else { const dx=Math.max(P[1][0],ax+txtW(la))+12; body+=dimV(dx,P[2][1],foot[1],opt.height); maxX=Math.max(maxX,dx+7+txtW(opt.height)); } }
-  void minX; return svgWrap(Math.max(P[0][0],P[1][0],P[2][0])+8,y*sc+48+lift,body,'Triangle');
-}
-/* Radius label: centred on the radius when it fits inside the circle, otherwise just outside, to the right. */
-const rLab=(cx,y,R,t)=>txtW(t)<R-12?svgT(cx+R/2,y,t,'middle'):svgT(cx+R+6,y+10,t);
-const FIG={
-  circle({r}){ const R=70,cx=95,cy=85; return svgWrap(190,170,ell(cx,cy,R,R)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+rLab(cx,cy-6,R,'r = '+g8(r)),'Circle'); },
-  sector({r,t}){
-    const R=80, th=rad(t), full=t>=360-1e-9, pts=[[0,0]]; for(let k=0;k<=48;k++){ const a=th*k/48; pts.push([R*Math.cos(a),-R*Math.sin(a)]); }
-    const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys), cx=40-x0, cy=26-y0, W=Math.max(...xs)-x0+80, H=Math.max(...ys)-y0+52;
-    const ex=cx+R*Math.cos(th), ey=cy-R*Math.sin(th);
-    let body=full?ell(cx,cy,R,R)+svgL(cx,cy,cx+R,cy):'<path d="M'+f1(cx)+','+f1(cy)+' L'+f1(cx+R)+','+f1(cy)+' A'+R+','+R+' 0 '+(t>180?1:0)+' 0 '+f1(ex)+','+f1(ey)+' Z" '+SVGS+'/>'+(Math.abs(t-180)<1e-9?'':svgL(cx+R,cy,ex,ey,SVGD));
-    const rs=Math.min(18,R/3); if(!full) body+='<path d="M'+f1(cx+rs)+','+f1(cy)+' A'+rs+','+rs+' 0 '+(t>180?1:0)+' 0 '+f1(cx+rs*Math.cos(th))+','+f1(cy-rs*Math.sin(th))+'" fill="none" stroke="currentColor" stroke-width="1"/>';
-    const la=th/2, lr=R+10, cl=Math.cos(la), sl=Math.sin(la); /* θ label just outside the arc, on the bisector; r label below the first radius, or above it when the second radius runs below */
-    if(full) body+=ell(cx,cy,rs,rs,'fill="none" stroke="currentColor" stroke-width="1"');
-    body+=dot(cx,cy)+svgT(cx+R/2,t>270&&!full?cy-6:cy+15,'r = '+g8(r),'middle')+svgT(cx+lr*cl,cy-lr*sl+4+(sl<-0.7?8:sl>0.7?-2:0),'θ = '+g8(t)+'°',cl<-0.3?'end':cl>0.3?'start':'middle');
-    return svgWrap(W,H,body,'Sector'); },
-  rect({w,h}){ const f=fitDims([w,h]), sc=Math.min(220/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, x=20, y=16;
-    const body='<rect x="'+x+'" y="'+y+'" width="'+f1(dw)+'" height="'+f1(dh)+'" '+SVGS+'/>'+svgL(x,y+dh,x+dw,y,SVGD)+svgT(x+dw/2,y+dh+16,'w = '+g8(w),'middle')+svgT(x+dw+7,y+dh/2+4,'h = '+g8(h));
-    return svgWrap(dw+40,dh+36,body,'Rectangle',f.stretched); },
-  poly({n,s}){ const R=70, cx=110, cy=88, V=[], m=Math.min(n,360); /* beyond 360 sides the corners can't be told apart */ for(let k=0;k<m;k++){ const a=Math.PI/2+Math.PI/m+2*Math.PI*k/m; V.push([cx+R*Math.cos(a),cy+R*Math.sin(a)]); }
-    const by=cy+R*Math.cos(Math.PI/m);
-    const body='<polygon points="'+V.map(p=>f1(p[0])+','+f1(p[1])).join(' ')+'" '+SVGS+'/>'+dot(cx,cy)+svgL(cx,cy,cx,by,SVGD)+svgT(cx,by+16,'s = '+g8(s),'middle')+svgT(cx,cy-8,'n = '+n,'middle');
-    return svgWrap(220,by+24,body,'Regular polygon with '+n+' sides'); },
-  sphere({r}){ const R=70,cx=95,cy=82,ry=18; return svgWrap(190,166,ell(cx,cy,R,R)+ellHalf(cx,cy,R,ry,true)+ellHalf(cx,cy,R,ry,false)+dot(cx,cy)+svgL(cx,cy,cx+R,cy)+rLab(cx,cy-21,R,'r = '+g8(r)),'Sphere'); },
-  cyl({r,h}){ const f=fitDims([2*r,h]), sc=Math.min(150/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, rx=dw/2, ry=Math.min(16,rx*.3), cx=20+rx, ty=22+ry, by=ty+dh;
-    const body=ell(cx,ty,rx,ry)+svgL(cx-rx,ty,cx-rx,by)+svgL(cx+rx,ty,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+dot(cx,ty)+svgL(cx,ty,cx+rx,ty)+svgT(cx+rx/2,ty-ry-5,'r = '+g8(r),'middle')+dimV(cx+rx+14,ty,by,'h = '+g8(h));
-    return svgWrap(dw+60,dh+2*ry+38,body,'Cylinder',f.stretched); },
-  cone({r,h}){ const f=fitDims([2*r,h]), sc=Math.min(150/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, rx=dw/2, ry=Math.min(16,rx*.3), cx=20+rx, ay=16, by=ay+dh;
-    const body=svgL(cx,ay,cx-rx,by)+svgL(cx,ay,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+svgL(cx,ay,cx,by,SVGD)+dot(cx,by)+svgL(cx,by,cx+rx,by,SVGD)+svgT(cx+rx/2,by+ry+14,'r = '+g8(r),'middle')+dimV(cx+rx+14,ay,by,'h = '+g8(h));
-    return svgWrap(dw+60,dh+ry+38,body,'Cone',f.stretched); },
-  box({l,w,h}){ const f=fitDims([l,w,h]), [L,Wd,Hd]=f.d, k=.5, cs=Math.cos(Math.PI/6), sn=Math.sin(Math.PI/6), sc=Math.min(190/(L+k*Wd*cs),130/(Hd+k*Wd*sn));
-    const dl=L*sc, dh=Hd*sc, dx=k*Wd*sc*cs, dy=k*Wd*sc*sn, x=20, y=16+dy;
-    const F=[[x,y],[x+dl,y],[x+dl,y+dh],[x,y+dh]], B=F.map(([a,b])=>[a+dx,b-dy]), pl=q=>q.map(p=>f1(p[0])+','+f1(p[1])).join(' ');
-    let body='<polygon points="'+pl(F)+'" '+SVGS+'/>'+'<polyline points="'+pl([F[0],B[0],B[1],B[2],F[2]])+'" '+SVGS+'/>'+svgL(F[1][0],F[1][1],B[1][0],B[1][1]);
-    body+=svgL(F[3][0],F[3][1],B[3][0],B[3][1],SVGD)+svgL(B[3][0],B[3][1],B[0][0],B[0][1],SVGD)+svgL(B[3][0],B[3][1],B[2][0],B[2][1],SVGD);
-    body+=svgT(x+dl/2,y+dh+16,'l = '+g8(l),'middle')+svgT(x-7,y+dh/2+4,'h = '+g8(h),'end')+svgT(Math.max((F[2][0]+B[2][0])/2+8,x+dl/2+txtW('l = '+g8(l))/2+10),(F[2][1]+B[2][1])/2+10,'w = '+g8(w));
-    return svgWrap(x+dl+dx+20,dh+dy+36,body,'Cuboid',f.stretched); }
-};
 const runGeo=guard('geo',()=>{
   const def=GEO[SV.g.shape], raw=SV.g.vals[SV.g.shape]||{}, v={}; let n=0;
   for(const [k,label] of def.fields){ const t=String(raw[k]||'').trim(); if(!t) continue; const x=geoNum(t);

@@ -132,5 +132,29 @@ check('geometry input: dividing by zero is named', (() => { try { Sv.geoNum('3/0
 check('obtuse angle not between the sides: needs the longest side', geoErr('tri', { a: 4.5, b: 5, A: 120 }), m => /longer than b \(5\)/.test(m));
 check('obtuse angle not between the sides: valid case still solves', Sv.GEO.tri.run({ a: 6, b: 5, A: 120 }).out[5][1], near(180 - 120 - Math.asin(5 * Math.sin(Math.PI * 2 / 3) / 6) * 180 / Math.PI));
 
+// drawings: no NaN, no label outside the picture, no labels on top of each other (normal sizes)
+function svgProblems(svg) {
+  const vb = svg.match(/viewBox="(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)"/), out = [];
+  if (!vb || /NaN|Infinity|undefined/.test(svg)) return ['bad svg'];
+  const [x0, y0, W, H] = vb.slice(1).map(Number), boxes = [], re = /<text x="([^"]+)" y="([^"]+)"(?: text-anchor="([^"]+)")?>([^<]*)<\/text>/g; let m;
+  while ((m = re.exec(svg))) { const x = +m[1], y = +m[2], w = m[4].length * 6.4 + 2, a = m[3] === 'middle' ? x - w / 2 : m[3] === 'end' ? x - w : x;
+    if (a < x0 || a + w > x0 + W || y - 10 < y0 || y + 3 > y0 + H) out.push('clipped: ' + m[4]); boxes.push([a, a + w, y - 9, y + 2, m[4]]); }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const p = boxes[i], q = boxes[j];
+    if (p[0] < q[1] && p[1] > q[0] && p[2] < q[3] && p[3] > q[2]) out.push('overlap: ' + p[4] + ' / ' + q[4]); }
+  return out;
+}
+const drawn = (id, v) => { const r = Sv.GEO[id].run(v); return r.tri ? Sv.triSvg(r.tri, r.triNames, r.triOpt) : Sv.FIG[id](r.fig); };
+const normal = { pyth: [{ a: 3, b: 4 }], tri: [{ a: 3, b: 4, c: 5 }, { a: 8, b: 3, c: 6 }, { a: 1, b: 1, C: 120 }], iso: [{ a: 5, b: 6 }, { a: 6, b: 3 }, { b: 100, h: 2 }],
+  circle: [{ r: 2 }, { r: 1.2345678e-50 }], sector: [10.123456, 60, 90, 180, 270, 330.123456, 360].map(t => ({ r: 5, t })), rect: [{ w: 4, h: 3 }, { w: 0.00012345, h: 100 }],
+  poly: [{ n: 3, s: 2 }, { n: 6, s: 2 }, { n: 1e9, s: 1 }], sphere: [{ r: 3 }, { r: 1.2345678e-50 }], cyl: [{ r: 2, h: 5 }, { r: 0.00012345, h: 1e5 }],
+  cone: [{ r: 3, h: 4 }, { r: 100, h: 1.2345678e-50 }], box: [{ l: 4, w: 3, h: 2 }, { l: 5, w: 1.2345678e-50, h: 1.2345678e-50 }, { l: 0.12345, w: 0.12345, h: 100 }] };
+for (const [id, list] of Object.entries(normal)) for (const v of list) check('drawing ' + id + ' ' + JSON.stringify(v), svgProblems(drawn(id, v)), []);
+// random sizes: never NaN or clipped (overlaps allowed in extreme shapes)
+{ let bad = []; const L = () => Math.exp((Math.random() * 2 - 1) * 23);
+  for (let n = 0; n < 3000; n++) { const t = 0.5 + Math.random() * 359, c = [['circle', { r: L() }], ['sector', { r: L(), t }], ['rect', { w: L(), h: L() }], ['poly', { n: 3 + Math.floor(Math.random() * 50), s: L() }],
+      ['sphere', { r: L() }], ['cyl', { r: L(), h: L() }], ['cone', { r: L(), h: L() }], ['box', { l: L(), w: L(), h: L() }], ['pyth', { a: L(), b: L() }], ['iso', { a: 1, t: Math.min(t, 179) }]][n % 10];
+    const p = svgProblems(drawn(c[0], c[1])).filter(x => !x.startsWith('overlap')); if (p.length) bad.push(c[0] + JSON.stringify(c[1]) + ' ' + p[0]); }
+  check('3000 random drawings: no NaN, no clipped labels', bad.slice(0, 3), []); }
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
