@@ -522,7 +522,7 @@ const FIG={
     const body=ell(cx,ty,rx,ry)+svgL(cx-rx,ty,cx-rx,by)+svgL(cx+rx,ty,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+dot(cx,ty)+svgL(cx,ty,cx+rx,ty)+svgT(cx+rx/2,ty-ry-5,'r = '+g8(r),'middle')+dimV(cx+rx+14,ty,by,'h = '+g8(h));
     return svgWrap(dw+60,dh+2*ry+38,body,'Cylinder',f.stretched); },
   cone({r,h,l}){ const f=fitDims([2*r,h]), sc=Math.min(150/f.d[0],130/f.d[1]), dw=f.d[0]*sc, dh=f.d[1]*sc, rx=dw/2, ry=Math.min(16,rx*.3), cx=20+rx, ay=16, by=ay+dh;
-    const body=svgL(cx,ay,cx-rx,by)+svgL(cx,ay,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+svgL(cx,ay,cx,by,SVGD)+dot(cx,by)+svgL(cx,by,cx+rx,by,SVGD)+svgT(cx+rx/2,by+ry+14,'r = '+g8(r),'middle')+dimV(cx+rx+14,ay,by,'h = '+g8(h))+(l?svgT(cx-rx/2-6,(ay+by)/2,'l = '+g8(l),'end'):'');
+    const body=svgL(cx,ay,cx-rx,by)+svgL(cx,ay,cx+rx,by)+ellHalf(cx,by,rx,ry,true)+ellHalf(cx,by,rx,ry,false)+svgL(cx,ay,cx,by,SVGD)+dot(cx,by)+svgL(cx,by,cx+rx,by,SVGD)+svgT(cx+rx/2,by+ry+14,'r = '+g8(r),'middle')+dimV(cx+rx+14,ay,by,'h = '+g8(h))+(l?svgT(cx-rx/2-6,(ay+by)/2-5,'l = '+g8(l),'end'):'');
     return svgWrap(dw+60,dh+ry+38,body,'Cone',f.stretched); },
   box({l,w,h}){ const f=fitDims([l,w,h]), [L,Wd,Hd]=f.d, k=.5, cs=Math.cos(Math.PI/6), sn=Math.sin(Math.PI/6), sc=Math.min(190/(L+k*Wd*cs),130/(Hd+k*Wd*sn));
     const dl=L*sc, dh=Hd*sc, dx=k*Wd*sc*cs, dy=k*Wd*sc*sn, x=20, y=16+dy;
