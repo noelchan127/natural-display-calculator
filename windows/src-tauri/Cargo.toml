@@ -1,7 +1,7 @@
 [package]
-name = "natural-display-calculator"
+name = "quill-calculator"
 version = "1.0.0"
-description = "Natural Display Calculator"
+description = "Quill Calculator"
 authors = ["Noel Chan"]
 license = "GPL-3.0-or-later"
 edition = "2021"

@@ -93,7 +93,8 @@ def main():
         sys.exit('an external URL is still referenced in the page head')
 
     # Content Security Policy: only this page's own inline scripts and styles may run (matched by hash), and it may
-    # not load or send anything. The Windows (WebView2), Android and offline copies all use this file.
+    # not load or send anything. The Windows (WebView2), Android and offline copies all use this file. 'self' for the
+    # manifest, icons and service worker is only used on the website (the page registers them there and nowhere else).
     def sha(text):
         return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode('utf-8')).digest()).decode() + "'"
     scripts = [sha(m.group(1)) for m in re.finditer(r'<script>(.*?)</script>', page, re.S)]
@@ -102,7 +103,7 @@ def main():
     if re.search(r'<script(?! id="engine")(?!>)', page):
         sys.exit('a <script> tag with attributes would not be covered by the CSP hashes')
     csp = ("default-src 'none'; script-src " + ' '.join(scripts) + "; style-src " + ' '.join(styles) +
-           "; font-src data:; img-src data:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'")
+           "; font-src data:; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'")
     meta = '<meta http-equiv="Content-Security-Policy" content="' + csp + '">\n'
     if page.count('<meta charset="utf-8">\n') != 1:
         sys.exit('<meta charset="utf-8"> not found once in the page head')

@@ -1,4 +1,4 @@
-# Natural Display Calculator
+# Quill Calculator
 
 ## About
 
@@ -8,9 +8,9 @@ It graphs functions, and its Solve tab works out derivatives, integrals, equatio
 with worked steps. It runs on Windows, on Android and as a single offline web page, and it never connects
 to the internet.
 
-**Use it in your browser:** [noelchan127.github.io/natural-display-calculator](https://noelchan127.github.io/natural-display-calculator/), nothing to install. The website always runs the latest release.
+**Use it in your browser:** [noelchan127.github.io/quill-calculator](https://noelchan127.github.io/quill-calculator/), nothing to install. The website always runs the latest release.
 
-**Downloads and updates:** [github.com/noelchan127/natural-display-calculator/releases](https://github.com/noelchan127/natural-display-calculator/releases/latest).
+**Downloads and updates:** [github.com/noelchan127/quill-calculator/releases](https://github.com/noelchan127/quill-calculator/releases/latest).
 The app doesn't check for updates itself, so look here for new versions; **MENU → About** in the app links here too.
 On Windows, expect a blue "Windows protected your PC" warning the first time you run it: see
 [the note below](#the-windows-protected-your-pc-warning).
@@ -68,10 +68,10 @@ On a phone they share one screen, with Calculate, Graph and Solve tabs:
 
 Get the latest version from the [Releases page](../../releases/latest):
 
-- **Windows 10 or 11:** `Natural-Display-Calculator-<version>-Windows-setup.exe` installs for the current user (no admin needed), adds a Start Menu entry and appears in Settings → Apps → Installed apps. Running a newer setup upgrades in place and keeps your settings; `/S` installs silently. The `Windows-portable.exe` runs without installing. Both use the WebView2 runtime, which Windows normally already has; the installer adds it if missing. See the note below about the warning Windows shows the first time.
-- **Android 7.0 or newer:** `Natural-Display-Calculator-<version>-Android.apk`. Allow installs from your browser or file manager when prompted; Android may also warn that the app isn't from Google Play, which is expected. To update, install the new APK over the old one.
-- **Any browser:** `Natural-Display-Calculator-<version>-offline.html` is the whole calculator in one file. Save it and open it; it works without a connection.
-- **Online, no download:** open [noelchan127.github.io/natural-display-calculator](https://noelchan127.github.io/natural-display-calculator/). It is the same page as the offline file from the latest release, updated automatically whenever a new version is released.
+- **Windows 10 or 11:** `Quill-Calculator-<version>-Windows-setup.exe` installs for the current user (no admin needed), adds a Start Menu entry and appears in Settings → Apps → Installed apps. Running a newer setup upgrades in place and keeps your settings; `/S` installs silently. The `Windows-portable.exe` runs without installing. Both use the WebView2 runtime, which Windows normally already has; the installer adds it if missing. See the note below about the warning Windows shows the first time.
+- **Android 7.0 or newer:** `Quill-Calculator-<version>-Android.apk`. Allow installs from your browser or file manager when prompted; Android may also warn that the app isn't from Google Play, which is expected. To update, install the new APK over the old one.
+- **Any browser:** `Quill-Calculator-<version>-offline.html` is the whole calculator in one file. Save it and open it; it works without a connection.
+- **Online, no download:** open [noelchan127.github.io/quill-calculator](https://noelchan127.github.io/quill-calculator/). It is the same page as the offline file from the latest release, updated automatically whenever a new version is released. To keep it as an app, use your browser's **Install** or **Add to Home screen** option: it then opens in its own window and works offline after the first visit.
 
 ### The "Windows protected your PC" warning
 
@@ -155,4 +155,4 @@ This program is free software: you can redistribute it and/or modify it under th
 
 The bundled algebra library (MIT), fonts (SIL Open Font License 1.1), Android libraries (Apache 2.0) and Rust crates in the Windows app keep their own licences; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and [licenses/](licenses/). After changing dependencies, regenerate the notices with `python3 tools/third_party_notices.py`. Each app shows the licence and notices under **MENU → About**.
 
-The name "Natural Display" describes how the calculator shows maths; this project is not affiliated with or endorsed by Casio or any calculator maker.
+Up to version 1.0.11 this app was called Natural Display Calculator. It is not affiliated with or endorsed by Casio or any calculator maker.

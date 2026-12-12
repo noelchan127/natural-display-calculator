@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Natural Display Calculator. Copyright (C) 2026 Noel Chan. SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Quill Calculator. Copyright (C) 2026 Noel Chan. SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -8,7 +8,7 @@
 /* apply a chosen Light/Dark theme before the page is drawn, so it never flashes the other one */
 try{ var d=JSON.parse(localStorage.getItem('natcalc-v1')), t=d&&d.S&&d.S.theme; if(t==='light'||t==='dark') document.documentElement.setAttribute('data-theme',t); }catch(e){}
 </script>
-<title>Natural Display Calculator</title>
+<title>Quill Calculator</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=STIX+Two+Text:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
 <style>
@@ -81,7 +81,7 @@ h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
 .err{min-height:18px;font-size:12px;color:var(--danger);padding:0 12px 6px}
 .hint{font-size:11.5px;color:var(--muted);padding:0 12px 8px}
 
-/* Natural display typesetting */
+/* Textbook-style typesetting */
 .row{display:inline-block;white-space:nowrap;padding:0 1.5px}
 .rootrow{display:block;min-height:1.25em}
 .row.empty{min-width:.7em;background:var(--slot);outline:1px dashed var(--muted);outline-offset:-1px;border-radius:2px}
@@ -308,7 +308,7 @@ h1{font-size:15px;font-weight:600;margin:0;letter-spacing:.01em}
 <body>
 <div class="app" id="app" data-view="calc">
   <header>
-    <h1>Natural Display Calculator</h1>
+    <h1>Quill Calculator</h1>
     <div class="tabs" role="tablist">
       <button id="tabCalc" role="tab" aria-selected="true">Calculate</button>
       <button id="tabGraph" role="tab" aria-selected="false">Graph</button>
@@ -920,7 +920,7 @@ if(typeof module!=='undefined') module.exports={V,S,C,chars,ser,compile,evaluate
 </script>
 
 <script>
-/* ---------- natural display rendering ---------- */
+/* ---------- textbook-style rendering ---------- */
 const $=s=>document.querySelector(s);
 const el=(tag,cls,txt)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -1389,14 +1389,20 @@ $('#clearHist').onclick=()=>{ hist.length=0; renderHist(); };
 const TABS=[['settings','Settings'],['funcs','Functions'],['const','Constants'],['convert','Convert'],['stat','Statistics'],['matrix','Matrix'],['base','Base-N'],['about','About']];
 const APP_VERSION='__APP_VERSION__';
 /* public: set to true once the GitHub repository is public, to show the links to it in the About tab */
-const APP={public:true,authorUrl:'https://github.com/noelchan127',repoUrl:'https://github.com/noelchan127/natural-display-calculator'};
+const APP={public:true,authorUrl:'https://github.com/noelchan127',repoUrl:'https://github.com/noelchan127/quill-calculator'};
 APP.releasesUrl=APP.repoUrl+'/releases/latest';
-APP.siteUrl='https://noelchan127.github.io/natural-display-calculator/';
+APP.siteUrl='https://noelchan127.github.io/quill-calculator/';
 APP.homeUrl='https://noelchan127.github.io/';
 /* where this copy is running: the Android app exposes its haptics bridge, the Windows app is served from tauri.localhost */
 const PLATFORM=(typeof window!=='undefined'&&window.AndroidHaptics)?'android':(typeof location!=='undefined'&&location.hostname==='tauri.localhost')?'windows':'web';
 /* ONLINE: this copy is the website on GitHub Pages, which always carries the latest release */
 const ONLINE=PLATFORM==='web'&&typeof location!=='undefined'&&location.hostname==='noelchan127.github.io';
+/* On the website only: the manifest and service worker make it installable and usable offline after the first visit. */
+if(ONLINE&&typeof navigator!=='undefined'&&'serviceWorker' in navigator){ try{
+  const m=document.createElement('link'); m.rel='manifest'; m.href='manifest.webmanifest'; document.head.appendChild(m);
+  const t=document.createElement('meta'); t.name='theme-color'; t.content='#1f4fd8'; document.head.appendChild(t);
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}catch(e){} }
 /* Light/Dark/Match system. The CSS keys off data-theme on <html>; the apps are told too so the
    Android system bars and the Windows title bar match the page. */
 const isDark=()=>S.theme==='dark'||(S.theme==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
@@ -1421,7 +1427,7 @@ function linkLine(label,text,url,gap){
 }
 function systemInfo(){
   const n=navigator, sc=screen, plat={android:'Android app',windows:'Windows app',web:location.protocol==='file:'?'Offline web page':ONLINE?'Website':'Web page'}[PLATFORM];
-  return ['Natural Display Calculator '+APP_VERSION, 'Platform: '+plat, 'Browser engine: '+n.userAgent,
+  return ['Quill Calculator '+APP_VERSION, 'Platform: '+plat, 'Browser engine: '+n.userAgent,
     'Screen: '+sc.width+'×'+sc.height+' at '+(window.devicePixelRatio||1)+'× scale; window '+innerWidth+'×'+innerHeight,
     'Language: '+(n.language||'?'), 'Layout: '+(matchMedia('(min-width:900px)').matches?'wide':'narrow')+', '+(isDark()?'dark':'light')+' theme ('+(S.theme==='system'?'matching system':'chosen')+')',
     'Settings: angle '+S.ang+', format '+S.fmt+(S.fmt==='norm'?'':' '+S.digits)+', answers '+(S.dec?'decimal':'exact')+', complex '+(S.cplx?'on':'off')+(S.polar?' (polar)':'')+', mixed fractions '+(S.mixed?'on':'off')+(PLATFORM==='android'?', vibration '+(S.haptic?'on':'off'):'')].join('\n');
@@ -1506,7 +1512,7 @@ function renderTools(){
        (copyright, no warranty, how to see the licence) and the full licence texts for offline copies. */
     const pre=el('pre','lictext'); pre.hidden=true;
     const showText=(id,title)=>{ const tp=document.getElementById(id); pre.textContent=tp?tp.content.textContent:title+' is included with the source code.'; pre.hidden=false; pre.scrollTop=0; pre.scrollIntoView({block:'nearest'}); };
-    const t=el('div','abt-title','Natural Display Calculator'); B.appendChild(t);
+    const t=el('div','abt-title','Quill Calculator'); B.appendChild(t);
     B.appendChild(el('div','abt-ver','Version '+(/^\d/.test(APP_VERSION)?APP_VERSION:'(development build)')));
     B.appendChild(APP.public?linkLine('Made by ','Noel Chan',APP.authorUrl):el('p','abt-line','Made by Noel Chan'));
     if(APP.public) B.appendChild(linkLine('More apps by Noel Chan: ','noelchan127.github.io',APP.homeUrl));
@@ -1520,7 +1526,7 @@ function renderTools(){
       B.appendChild(linkLine(ONLINE?'Windows and Android apps: ':'Latest version: ','download page',APP.releasesUrl));
       if(!ONLINE) B.appendChild(linkLine('Use it in a browser: ',APP.siteUrl.replace('https://','').replace(/\/$/,''),APP.siteUrl));
       B.appendChild(el('p','abt-grey',ONLINE
-        ?'This website always runs the latest version. GitHub hosts the page; once it has loaded, the calculator sends nothing over the internet, and your settings and graphs stay in this browser.'
+        ?'This website always runs the latest version. GitHub hosts the page; once it has loaded, the calculator sends nothing over the internet, and your settings and graphs stay in this browser. To keep it as an app that also works offline, use your browser’s Install or Add to Home screen option.'
         :'The app never connects to the internet. Links open in your browser, and updates are installed by '+(PLATFORM==='android'?'installing the new APK':PLATFORM==='windows'?'running the new installer':'downloading the new offline file')+'.'));
     }else{
       B.appendChild(el('p','abt-grey abt-gap','The app never connects to the internet. To update, '+(PLATFORM==='android'?'install the new APK over this one':PLATFORM==='windows'?'run the new installer':'replace this file with the new one')+'; your settings and graphs are kept.'));

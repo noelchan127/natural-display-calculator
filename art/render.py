@@ -1,6 +1,6 @@
 import asyncio,os
 from playwright.async_api import async_playwright
-R='/home/claude/apps/natural-display-calculator'
+R='/home/claude/apps/quill-calculator'
 jobs=[('icon.svg',1024,f'{R}/art/icon-1024.png')]
 dens={'mdpi':1,'hdpi':1.5,'xhdpi':2,'xxhdpi':3,'xxxhdpi':4}
 for d,k in dens.items():

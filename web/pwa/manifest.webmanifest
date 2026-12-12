@@ -1,0 +1,17 @@
+{
+  "name": "Quill Calculator",
+  "short_name": "Quill Calculator",
+  "description": "Scientific and graphing calculator with textbook-style maths, exact answers and worked steps. Works offline.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1216",
+  "theme_color": "#1f4fd8",
+  "categories": ["education", "utilities"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

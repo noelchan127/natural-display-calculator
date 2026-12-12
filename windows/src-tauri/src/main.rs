@@ -64,5 +64,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running Natural Display Calculator");
+        .expect("error while running Quill Calculator");
 }

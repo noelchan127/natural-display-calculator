@@ -1,7 +1,7 @@
 {
-  "name": "natural-display-calculator-web",
+  "name": "quill-calculator-web",
   "version": "1.0.0",
-  "description": "Natural Display Calculator: single-file offline web build",
+  "description": "Quill Calculator: single-file offline web build",
   "author": "Noel Chan",
   "license": "GPL-3.0-or-later",
   "private": true,

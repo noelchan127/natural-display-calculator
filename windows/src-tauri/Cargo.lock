@@ -1950,7 +1950,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "natural-display-calculator"
+name = "quill-calculator"
 version = "1.0.0"
 dependencies = [
  "tauri",

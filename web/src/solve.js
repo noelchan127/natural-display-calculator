@@ -148,7 +148,7 @@ function sameFn(a,b,v){
   return seen>0;
 }
 
-/* ---------- tree -> natural display row ---------- */
+/* ---------- tree -> textbook-style row ---------- */
 let PV='x';
 const paren=r=>[C('('),...r,C(')')];
 const P=a=>{ const r=sg(a); return r.neg?[C('−'),...r.row]:r.row; };
