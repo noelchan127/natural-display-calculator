@@ -35,7 +35,8 @@ but please forgive me if I'm slow to respond.
   - *Matrix:* determinant, inverse, transpose, row reduction, rank, eigenvalues, A + B, A − B, A·B and
     A·x = B, all in exact fractions.
   - *Geometry:* triangle solver and Pythagoras, isosceles triangle, circle, sector and arc, rectangle,
-    regular polygon, sphere, cylinder, cone and cuboid, with a drawing.
+    regular polygon, sphere, cylinder, cone and cuboid, each with a labelled drawing. Values can be
+    decimals, fractions (3/4) or mixed numbers (1 1/2).
 - **Settings:** light, dark or match the system; degrees, radians or gradians; exact or decimal answers;
   normal, fixed, scientific or engineering format.
 
@@ -88,6 +89,12 @@ Only do this for files downloaded from this repository's [Releases page](../../r
 the file anywhere else, delete it and download it from here instead.
 
 <br clear="right">
+
+## Known limitations
+
+- **Fractions on phones:** the Geometry boxes open the phone's number pad, which has no "/" key, so fractions
+  and mixed numbers (3/4, 1 1/2) can't be typed there on Android. Enter them as decimals instead (0.75, 1.5).
+  Fractions work when typing on a computer keyboard.
 
 ## Privacy
 
